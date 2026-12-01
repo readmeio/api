@@ -11,7 +11,7 @@
     "datauri": "^4.1.0",
     "nock": "^15.0.5",
     "oas": "^38.6.0",
-    "oas-normalize": "^18.0.3",
+    "oas-normalize": "^19.0.0",
     "vitest": "^5.1.0"
   },
   "devDependencies": {
