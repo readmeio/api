@@ -26,15 +26,15 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
-    "@changesets/cli": "^3.0.3",
-    "@readme/oxlint-config": "^15.0.9",
-    "@tsconfig/node22": "^22.0.6",
-    "@vitest/coverage-v8": "^5.1.0",
-    "knip": "^6.44.1",
-    "oxfmt": "^0.75.0",
-    "oxlint": "^1.90.0",
+    "@changesets/cli": "^3.1.0",
+    "@readme/oxlint-config": "^15.0.10",
+    "@tsconfig/node22": "^22.0.7",
+    "@vitest/coverage-v8": "^5.1.2",
+    "knip": "^6.49.0",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
     "tsup": "^8.4.0",
-    "turbo": "^2.11.10",
+    "turbo": "^2.11.13",
     "vitest": "^5.1.0"
   },
   "engines": {
