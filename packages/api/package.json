@@ -70,7 +70,7 @@
   },
   "devDependencies": {
     "@api/test-utils": "file:../test-utils",
-    "@readme/oas-examples": "^8.2.2",
+    "@readme/oas-examples": "^9.0.0",
     "@readme/oas-to-har": "^38.5.1",
     "@types/lodash-es": "^4.17.12",
     "@types/prompts": "^2.4.9",
