@@ -2,8 +2,7 @@ import type { InstallerOptions } from '../../factory.js';
 import type { ExecaReturnValue } from 'execa';
 import type Oas from 'oas';
 import type { Operation } from 'oas/operation';
-import type { HttpMethods, SchemaObject } from 'oas/types';
-import type { OpenAPIV3_1 } from 'openapi-types';
+import type { HttpMethods, OpenAPI31Document, SchemaObject } from 'oas/types';
 import type { SemVer } from 'semver';
 import type {
   ClassDeclaration,
@@ -486,9 +485,9 @@ sdk.server('https://eu.api.example.com/v14');`),
 
     // The OpenAPI 3.1 `info` object added some properties that aren't available in 3.0 but 3.1
     // still contains everything that was available in 3.0 so to allow us to not have to do gross
-    // `as OpenAPIV3_1.InfoObject` typing everywhere we're just assuming that we have 3.1 object
+    // `as OpenAPI31Document['info']` typing everywhere we're just assuming that we have 3.1 object
     // here.
-    const infoObject = this.spec.api.info as OpenAPIV3_1.InfoObject;
+    const infoObject = this.spec.api.info as OpenAPI31Document['info'];
     if (infoObject?.title || infoObject?.description) {
       docblock.description = writer => {
         if (infoObject.title) {

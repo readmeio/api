@@ -6,12 +6,12 @@
     "lint:types": "tsc --noEmit"
   },
   "dependencies": {
-    "@readme/oas-examples": "^8.2.2",
+    "@readme/oas-examples": "^9.0.0",
     "caseless": "^0.12.0",
     "datauri": "^4.1.0",
     "nock": "^15.0.6",
-    "oas": "^38.6.0",
-    "oas-normalize": "^18.0.3",
+    "oas": "^40.0.0",
+    "oas-normalize": "^19.0.0",
     "vitest": "^5.1.2"
   },
   "devDependencies": {
