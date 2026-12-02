@@ -1,9 +1,11 @@
+import type { OASDocument } from 'oas/types';
+
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { load as loadYAML } from 'js-yaml';
 import OASNormalize from 'oas-normalize';
-import { isSwagger, type OASDocument } from 'oas/types';
+import { isSwagger } from 'oas/types';
 
 export default class Fetcher {
   uri: OASDocument | string;
