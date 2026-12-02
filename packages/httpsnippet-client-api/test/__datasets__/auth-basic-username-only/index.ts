@@ -1,4 +1,4 @@
-import type { OASDocument } from 'oas/types';
+import type { OpenAPIDocument } from 'oas/types';
 import type { SnippetMock } from '../../utils.js';
 
 import definition from '@readme/oas-examples/3.0/json/readme-legacy.json' with { type: 'json' };
@@ -27,7 +27,7 @@ const mock: SnippetMock = {
     ],
     url: 'https://dash.readme.com/api/v1/api-specification',
   },
-  definition: definition as OASDocument,
+  definition: definition as OpenAPIDocument,
 };
 
 export default mock;

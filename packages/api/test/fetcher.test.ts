@@ -1,4 +1,4 @@
-import type { OASDocument } from 'oas/types';
+import type { OpenAPIDocument } from 'oas/types';
 
 import assert from 'node:assert';
 import fs from 'node:fs/promises';
@@ -10,11 +10,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import Fetcher from '../src/fetcher.js';
 
-let readmeSpec: OASDocument;
+let readmeSpec: OpenAPIDocument;
 
 describe('fetcher', () => {
   beforeAll(() => {
-    readmeSpec = structuredClone(readmeLegacy) as OASDocument;
+    readmeSpec = structuredClone(readmeLegacy) as OpenAPIDocument;
   });
 
   describe('#isAPIRegistryUUID', () => {

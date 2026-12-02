@@ -1,4 +1,4 @@
-import type { OASDocument } from 'oas/types';
+import type { OpenAPIDocument } from 'oas/types';
 
 import assert from 'node:assert';
 import fs from 'node:fs/promises';
@@ -17,11 +17,11 @@ import { PACKAGE_VERSION } from '../src/packageInfo.js';
 import Storage from '../src/storage.js';
 
 describe('storage', () => {
-  let petstoreSimple: OASDocument;
+  let petstoreSimple: OpenAPIDocument;
   let resetStorage: boolean;
 
   beforeAll(() => {
-    petstoreSimple = structuredClone(petstore) as OASDocument;
+    petstoreSimple = structuredClone(petstore) as OpenAPIDocument;
   });
 
   beforeEach(() => {
@@ -491,7 +491,17 @@ describe('storage', () => {
           SupportedLanguages.JS,
           'petstore',
         ).load(),
-      ).rejects.toThrow('Sorry, this module only supports OpenAPI definitions.');
+      ).rejects.toThrow('Sorry, this module only supports OpenAPI 3.0 and 3.1 definitions.');
+    });
+
+    it('should error if definition is an OpenAPI 3.2 file', async () => {
+      await expect(
+        new Storage(
+          require.resolve('@readme/oas-examples/3.2/json/petstore.json'),
+          SupportedLanguages.JS,
+          'petstore',
+        ).load(),
+      ).rejects.toThrow('Sorry, this module only supports OpenAPI 3.0 and 3.1 definitions.');
     });
 
     it('should error if definition is not a valid openapi file', async () => {

@@ -2,7 +2,7 @@ import type { ConfigOptions } from './types.js';
 import type { AuthForHAR, DataForHAR } from '@readme/oas-to-har/lib/types';
 import type { Har, Request } from 'har-format';
 import type { Operation } from 'oas/operation';
-import type { HttpMethods, OASDocument } from 'oas/types';
+import type { HttpMethods, OpenAPIDocument } from 'oas/types';
 
 import oasToHar from '@readme/oas-to-har';
 import fetchHar from 'fetch-har';
@@ -29,7 +29,7 @@ export default class APICore {
 
   private userAgent!: string;
 
-  constructor(definition?: OASDocument | Record<string, unknown>, userAgent?: string) {
+  constructor(definition?: OpenAPIDocument | Record<string, unknown>, userAgent?: string) {
     if (definition) this.spec = Oas.init(definition);
     if (userAgent) this.userAgent = userAgent;
   }

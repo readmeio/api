@@ -1,4 +1,4 @@
-import type { HttpMethods, OASDocument } from 'oas/types';
+import type { HttpMethods, OpenAPIDocument } from 'oas/types';
 
 import fs from 'node:fs';
 
@@ -23,13 +23,13 @@ describe('#prepareParams', () => {
   let usptoSpec: Oas;
 
   beforeEach(async () => {
-    fileUploads = await dereferenceAPI(structuredClone(fileUploadsSpec) as unknown as OASDocument).then(Oas.init);
-    readmeSpec = await dereferenceAPI(structuredClone(readmeLegacy) as unknown as OASDocument).then(Oas.init);
-    usptoSpec = await dereferenceAPI(structuredClone(uspto) as unknown as OASDocument).then(Oas.init);
+    fileUploads = await dereferenceAPI(structuredClone(fileUploadsSpec) as unknown as OpenAPIDocument).then(Oas.init);
+    readmeSpec = await dereferenceAPI(structuredClone(readmeLegacy) as unknown as OpenAPIDocument).then(Oas.init);
+    usptoSpec = await dereferenceAPI(structuredClone(uspto) as unknown as OpenAPIDocument).then(Oas.init);
   });
 
   it('should throw an error if the operation has no parameters or request bodies and a body/metadata was supplied', async () => {
-    const spec = await dereferenceAPI(structuredClone(security) as unknown as OASDocument).then(Oas.init);
+    const spec = await dereferenceAPI(structuredClone(security) as unknown as OpenAPIDocument).then(Oas.init);
     const operation = spec.operation('/apiKey', 'get');
 
     await expect(prepareParams(operation, {}, {})).rejects.toThrow(
@@ -87,7 +87,7 @@ describe('#prepareParams', () => {
   });
 
   it('should ignore supplied body data if the request has no request body', async () => {
-    const spec = await dereferenceAPI(structuredClone(petstore) as unknown as OASDocument).then(Oas.init);
+    const spec = await dereferenceAPI(structuredClone(petstore) as unknown as OpenAPIDocument).then(Oas.init);
     const operation = spec.operation('/pet/{petId}', 'get');
 
     const body = [{ name: 'Buster' }];
@@ -101,7 +101,7 @@ describe('#prepareParams', () => {
   });
 
   it('should ignore a supplied second parameter if its an empty object', async () => {
-    const spec = await dereferenceAPI(structuredClone(petstore) as unknown as OASDocument).then(Oas.init);
+    const spec = await dereferenceAPI(structuredClone(petstore) as unknown as OpenAPIDocument).then(Oas.init);
     const operation = spec.operation('/pet/findByStatus', 'get');
 
     const metadata = {
@@ -349,7 +349,7 @@ describe('#prepareParams', () => {
     let parameterStyle: Oas;
 
     beforeEach(async () => {
-      parameterStyle = await dereferenceAPI(structuredClone(parametersStyleSpec) as unknown as OASDocument).then(
+      parameterStyle = await dereferenceAPI(structuredClone(parametersStyleSpec) as unknown as OpenAPIDocument).then(
         Oas.init,
       );
     });
@@ -386,7 +386,7 @@ describe('#prepareParams', () => {
 
     describe('quirks', () => {
       it('should not send special headers in body payloads', async () => {
-        const basiq = await dereferenceAPI(structuredClone(basiqSpec) as unknown as OASDocument).then(Oas.init);
+        const basiq = await dereferenceAPI(structuredClone(basiqSpec) as unknown as OpenAPIDocument).then(Oas.init);
         const operation = basiq.operation('/token', 'post');
 
         await expect(
@@ -403,7 +403,7 @@ describe('#prepareParams', () => {
       });
 
       it('should not duplicate a supplied header parameter if that header casing matches the spec', async () => {
-        const basiq = await dereferenceAPI(structuredClone(basiqSpec) as unknown as OASDocument).then(Oas.init);
+        const basiq = await dereferenceAPI(structuredClone(basiqSpec) as unknown as OpenAPIDocument).then(Oas.init);
         const operation = basiq.operation('/token', 'post');
 
         await expect(
@@ -483,7 +483,9 @@ describe('#prepareParams', () => {
 
   describe('defaults', () => {
     it('should prefill defaults for required body parameters if not supplied', async () => {
-      const oas = await dereferenceAPI(structuredClone(nestedDefaultsSpec) as unknown as OASDocument).then(Oas.init);
+      const oas = await dereferenceAPI(structuredClone(nestedDefaultsSpec) as unknown as OpenAPIDocument).then(
+        Oas.init,
+      );
       const operation = oas.operation('/pet', 'post');
 
       await expect(prepareParams(operation, { id: 404 })).resolves.toStrictEqual({

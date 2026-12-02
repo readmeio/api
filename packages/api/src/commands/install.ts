@@ -1,5 +1,5 @@
 import type { SupportedLanguage } from '../codegen/factory.js';
-import type { OASDocument, SchemaObject } from 'oas/types';
+import type { OpenAPIDocument, SchemaObject } from 'oas/types';
 
 import chalk from 'chalk';
 import { Command, Option } from 'commander';
@@ -133,7 +133,7 @@ cmd
 
         return normalize.dereference();
       })
-      .then(spec => spec as OASDocument)
+      .then(spec => spec as OpenAPIDocument)
       .then(Oas.init)
       .catch(err => {
         // @todo cleanup installed files

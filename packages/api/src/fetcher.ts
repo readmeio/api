@@ -1,12 +1,14 @@
+import type { OpenAPIDocument } from 'oas/types';
+
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { load as loadYAML } from 'js-yaml';
 import OASNormalize from 'oas-normalize';
-import { isSwagger, type OASDocument } from 'oas/types';
+import { isOpenAPI32, isSwagger } from 'oas/types';
 
 export default class Fetcher {
-  uri: OASDocument | string;
+  uri: OpenAPIDocument | string;
 
   /**
    * @note This regex also exists in `httpsnippet-client-api`.
@@ -16,7 +18,7 @@ export default class Fetcher {
    */
   static registryUUIDRegex = /^@(?<project>[a-zA-Z0-9-_]+)(\/?(?<version>.+))?#(?<uuid>[a-z0-9]+)$/;
 
-  constructor(uri: OASDocument | string) {
+  constructor(uri: OpenAPIDocument | string) {
     if (typeof uri === 'string') {
       if (Fetcher.isAPIRegistryUUID(uri)) {
         // Resolve OpenAPI definition shorthand accessors from within the ReadMe API Registry.
@@ -79,7 +81,7 @@ export default class Fetcher {
         return Fetcher.getURL(url.href);
       })
       .then(res => Fetcher.validate(res))
-      .then(res => res as OASDocument);
+      .then(res => res as OpenAPIDocument);
   }
 
   static getURL(url: string) {
@@ -122,9 +124,10 @@ export default class Fetcher {
     });
   }
 
-  static async validate(json: OASDocument) {
-    if (isSwagger(json)) {
-      throw new Error('Sorry, this module only supports OpenAPI definitions.');
+  static async validate(json: OpenAPIDocument) {
+    // OpenAPI 3.2 is intentionally unsupported for now.
+    if (isSwagger(json) || isOpenAPI32(json)) {
+      throw new Error('Sorry, this module only supports OpenAPI 3.0 and 3.1 definitions.');
     }
 
     const normalize = new OASNormalize(json, {

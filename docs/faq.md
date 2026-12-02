@@ -9,11 +9,15 @@ Yes! YAML definitions will be automatically converted to JSON when they're fetch
 
 ### Does this support Swagger 2.0 definitions?
 
-At the moment it does not. If you wish to use an API that has a Swagger 2.0 file, you'll need to first convert it to an OpenAPI 3 definition.
+At the moment it does not. If you wish to use an API that has a Swagger 2.0 file, you'll need to first convert it to an OpenAPI 3.0 or 3.1 definition.
 
 ### Does this support OpenAPI 3.1 definitions?
 
 Yes!
+
+### Does this support OpenAPI 3.2 definitions?
+
+At the moment it does not.
 
 ### Does this support OpenAPI 4 (Moonwalk) definitions?
 
