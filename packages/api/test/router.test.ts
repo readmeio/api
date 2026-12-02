@@ -120,9 +120,11 @@ describe('#dispatchToRestlessCli', () => {
     const forwardSigterm = process.listeners('SIGTERM').find(listener => !sigtermListeners.includes(listener));
 
     forwardSigint?.('SIGINT');
+
     expect(child.kill).toHaveBeenCalledWith('SIGINT');
 
     forwardSigterm?.('SIGTERM');
+
     expect(child.kill).toHaveBeenCalledWith('SIGTERM');
   });
 

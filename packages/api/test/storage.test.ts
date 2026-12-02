@@ -67,12 +67,14 @@ describe('storage', () => {
     it('should return the parent directory of the storage directory', () => {
       Storage.setStorageDir(uniqueTempDir());
       const projectDir = Storage.getProjectDir();
+
       expect(projectDir).toBe(path.dirname(Storage.dir));
     });
 
     it('should set and return default storage directory if none is set', () => {
       Storage.dir = '';
       const projectDir = Storage.getProjectDir();
+
       expect(Storage.dir).toBe(path.join(process.cwd(), '.api'));
       expect(projectDir).toBe(path.dirname(Storage.dir));
       expect(projectDir).toBe(process.cwd());
@@ -145,6 +147,7 @@ describe('storage', () => {
       const storage = new Storage(source, SupportedLanguages.JS, 'petstore');
 
       let valid = ajv.validate(lockfileSchema, Storage.getLockfile());
+
       expect(ajv.errors).toBeNull();
       expect(valid).toBe(true);
 
@@ -153,6 +156,7 @@ describe('storage', () => {
       await storage.load();
 
       valid = ajv.validate(lockfileSchema, Storage.getLockfile());
+
       expect(ajv.errors).toBeNull();
       expect(valid).toBe(true);
     });
@@ -570,6 +574,7 @@ describe('storage', () => {
       storage.saveSourceFiles(files);
 
       const sourceFile = await fs.readFile(path.join(storage.getIdentifierStorageDir(), 'index.js'), 'utf-8');
+
       expect(sourceFile).toBe('// I am a source file');
     });
   });
@@ -581,6 +586,7 @@ describe('storage', () => {
       await storage.load();
 
       const spec = storage.getAPIDefinition();
+
       expect(spec).toHaveProperty('components');
       expect(spec).toHaveProperty('info');
       expect(spec).toHaveProperty('paths');

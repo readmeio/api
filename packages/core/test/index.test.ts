@@ -216,6 +216,7 @@ describe('APICore', () => {
           };
 
           const { data } = await uspto.fetch('/{dataset}/{version}/records', 'post', body, metadata);
+
           expect(data.uri).toBe('/anything/v1/oa_citations/records');
           expect(data.requestBody).toBe('criteria=propertyName%3Avalue');
           expect(data.headers).toHaveProperty('content-type', 'application/x-www-form-urlencoded');
@@ -269,6 +270,7 @@ describe('APICore', () => {
             };
 
             const { data } = await fileUploads.fetch('/anything/multipart-formdata', 'post', body);
+
             expect(data.uri).toBe('/anything/multipart-formdata');
             expect(data.requestBody.trim().split(`${data.boundary}`).filter(Boolean)).toStrictEqual([
               '\r\nContent-Disposition: form-data; name="orderId"\r\n\r\n1234\r\n',
@@ -286,6 +288,7 @@ describe('APICore', () => {
             };
 
             const { data } = await fileUploads.fetch('/anything/multipart-formdata', 'post', body);
+
             expect(data.uri).toBe('/anything/multipart-formdata');
             expect(data.requestBody.trim().split(`${data.boundary}`).filter(Boolean)).toStrictEqual([
               '\r\nContent-Disposition: form-data; name="documentFile"; filename="hello.jp.txt"\r\nContent-Type: text/plain\r\n\r\n速い茶色のキツネは怠惰な犬を飛び越えます\n\r\n',
