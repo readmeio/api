@@ -1,8 +1,8 @@
-import type { OASDocument, SchemaObject } from 'oas/types';
+import type { OpenAPIDocument, SchemaObject } from 'oas/types';
 
 import OASNormalize from 'oas-normalize';
 
-export async function dereferenceAPI(json: OASDocument) {
+export async function dereferenceAPI(json: OpenAPIDocument) {
   // This may result in some data loss if there's already a `title` present, but in the case
   // where we want to generate code for the API definition (see http://npm.im/api), we'd
   // prefer to retain original reference name as a title for any generated types.
@@ -27,7 +27,7 @@ export async function dereferenceAPI(json: OASDocument) {
     },
   });
 
-  return normalize.dereference().then(def => def as OASDocument);
+  return normalize.dereference().then(def => def as OpenAPIDocument);
 }
 
 export * from './nock-mocks.js';

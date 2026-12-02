@@ -1,4 +1,4 @@
-import type { OASDocument } from 'oas/types';
+import type { OpenAPIDocument } from 'oas/types';
 
 import authQuirksSpec from '@api/test-utils/definitions/auth-quirks.json' with { type: 'json' };
 import securityMultipleSpec from '@readme/oas-examples/3.0/json/security-multiple.json' with { type: 'json' };
@@ -166,12 +166,12 @@ describe('#prepareAuth()', () => {
   });
 
   describe('multi auth configurations', () => {
-    let authQuirksOas: OASDocument;
-    let securityMultipleOas: OASDocument;
+    let authQuirksOas: OpenAPIDocument;
+    let securityMultipleOas: OpenAPIDocument;
 
     beforeAll(() => {
-      authQuirksOas = structuredClone(authQuirksSpec) as unknown as OASDocument;
-      securityMultipleOas = structuredClone(securityMultipleSpec) as unknown as OASDocument;
+      authQuirksOas = structuredClone(authQuirksSpec) as unknown as OpenAPIDocument;
+      securityMultipleOas = structuredClone(securityMultipleSpec) as unknown as OpenAPIDocument;
     });
 
     describe('AND', () => {

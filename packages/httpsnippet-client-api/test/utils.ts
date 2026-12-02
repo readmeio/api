@@ -1,7 +1,7 @@
 import type { HarRequest } from '@readme/httpsnippet';
-import type { OASDocument } from 'oas/types';
+import type { OpenAPIDocument } from 'oas/types';
 
 export interface SnippetMock {
-  definition: OASDocument;
+  definition: OpenAPIDocument;
   har: HarRequest;
 }

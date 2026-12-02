@@ -1,4 +1,4 @@
-import type { OASDocument } from 'oas/types';
+import type { OpenAPIDocument } from 'oas/types';
 import type { MockInstance } from 'vitest';
 
 import { randomUUID } from 'node:crypto';
@@ -18,7 +18,7 @@ import TSGenerator from '../../../../src/codegen/languages/typescript/index.js';
 import * as packageInfo from '../../../../src/packageInfo.js';
 import Storage from '../../../../src/storage.js';
 
-function loadSpec(spec: string): Promise<OASDocument> {
+function loadSpec(spec: string): Promise<OpenAPIDocument> {
   return import(spec).then(({ default: data }) => JSON.stringify(data)).then(JSON.parse);
 }
 
@@ -28,7 +28,7 @@ function commentBreakout(label: string) {
   return `${label} */ globalThis.${commentBreakoutMarker} = true; /*`;
 }
 
-function definitionWithInfo(info: Partial<OASDocument['info']>): OASDocument {
+function definitionWithInfo(info: Partial<OpenAPIDocument['info']>): OpenAPIDocument {
   return {
     openapi: '3.0.3',
     info: {
@@ -51,12 +51,12 @@ function definitionWithInfo(info: Partial<OASDocument['info']>): OASDocument {
   };
 }
 
-function generateSdk(definition: OASDocument) {
+function generateSdk(definition: OpenAPIDocument) {
   const ts = new TSGenerator(Oas.init(definition), '../openapi.json', 'comment-escape');
   return ts.generate();
 }
 
-async function importGeneratedSdk(definition: OASDocument, files: Record<string, string>) {
+async function importGeneratedSdk(definition: OpenAPIDocument, files: Record<string, string>) {
   const dir = path.join(__dirname, `.tmp-comment-escape-${randomUUID()}`);
 
   await fs.mkdir(dir, { recursive: true });
@@ -79,7 +79,7 @@ async function importGeneratedSdk(definition: OASDocument, files: Record<string,
 function assertSDKFixture(file: string, fixture: string) {
   return async () => {
     const oas = await loadSpec(require.resolve(file))
-      .then(def => dereferenceAPI(structuredClone(def) as unknown as OASDocument))
+      .then(def => dereferenceAPI(structuredClone(def) as unknown as OpenAPIDocument))
       .then(Oas.init);
 
     const ts = new TSGenerator(oas, file, fixture);
@@ -176,7 +176,7 @@ describe('typescript', () => {
 
       const file = require.resolve('@readme/oas-examples/3.0/json/petstore.json');
       const oas = await loadSpec(file)
-        .then(def => dereferenceAPI(structuredClone(def) as unknown as OASDocument))
+        .then(def => dereferenceAPI(structuredClone(def) as unknown as OpenAPIDocument))
         .then(Oas.init);
 
       const storage = new Storage(file, SupportedLanguages.JS, 'petstore');
@@ -364,7 +364,7 @@ describe('typescript', () => {
       });
 
       it('should fail on an API definition that contains circular references', async () => {
-        const oas = await dereferenceAPI(structuredClone(circular) as unknown as OASDocument).then(Oas.init);
+        const oas = await dereferenceAPI(structuredClone(circular) as unknown as OpenAPIDocument).then(Oas.init);
 
         expect(() => {
           return new TSGenerator(oas, 'circular', './circular.json');

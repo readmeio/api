@@ -1,7 +1,7 @@
 import type { ReducedHelperObject } from '@readme/httpsnippet/helpers/reducer';
 import type { Client, ClientPlugin } from '@readme/httpsnippet/targets';
 import type { Operation } from 'oas/operation';
-import type { HttpMethods, OASDocument } from 'oas/types';
+import type { HttpMethods, OpenAPIDocument } from 'oas/types';
 
 import { CodeBuilder } from '@readme/httpsnippet/helpers/code-builder';
 import camelCase from 'camelcase';
@@ -97,7 +97,7 @@ function getAuthSources(operation: Operation) {
 
 interface APIOptions {
   api?: {
-    definition: OASDocument;
+    definition: OpenAPIDocument;
 
     /**
      * The string to identify this SDK as. This is used in the `import sdk from '<identifier>'`

@@ -1,6 +1,6 @@
 import type { SupportedLanguage } from './codegen/factory.js';
 import type { Lockfile, LockfileAPI } from './lockfileSchema.js';
-import type { OASDocument } from 'oas/types';
+import type { OpenAPIDocument } from 'oas/types';
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -129,7 +129,7 @@ export default class Storage {
     };
   }
 
-  static generateIntegrityHash(definition: OASDocument) {
+  static generateIntegrityHash(definition: OpenAPIDocument) {
     return ssri
       .fromData(JSON.stringify(definition), {
         algorithms: ['sha512'],
@@ -324,7 +324,7 @@ export default class Storage {
    *
    * @see {@link https://api.readme.dev/docs/how-it-works#api-directory}
    */
-  save(spec: OASDocument) {
+  save(spec: OpenAPIDocument) {
     if (!this.identifier) {
       throw new TypeError('An identifier must be set before saving the API definition into storage.');
     } else if (!this.language) {
