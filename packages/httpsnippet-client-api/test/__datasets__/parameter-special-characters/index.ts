@@ -1,4 +1,4 @@
-import type { OASDocument } from 'oas/types';
+import type { OpenAPIDocument } from 'oas/types';
 import type { SnippetMock } from '../../utils.js';
 
 import definition from './openapi.json' with { type: 'json' };
@@ -17,7 +17,7 @@ const mock: SnippetMock = {
     queryString: [],
     url: 'https://httpbin.org/anything/1234/5678/installs_report/v5',
   },
-  definition: definition as unknown as OASDocument,
+  definition: definition as unknown as OpenAPIDocument,
 };
 
 export default mock;

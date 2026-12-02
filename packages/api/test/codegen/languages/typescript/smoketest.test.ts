@@ -1,4 +1,4 @@
-import type { OASDocument } from 'oas/types';
+import type { OpenAPIDocument } from 'oas/types';
 
 import { dereferenceAPI } from '@api/test-utils';
 /**
@@ -77,7 +77,7 @@ describe('typescript smoketest', () => {
         throw err;
       });
 
-      const oas = await dereferenceAPI(spec as OASDocument).then(Oas.init);
+      const oas = await dereferenceAPI(spec as OpenAPIDocument).then(Oas.init);
 
       const ts = new TSGenerator(oas, './path/not/needed.json', name);
       const res = await ts.generate();
