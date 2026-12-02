@@ -491,17 +491,7 @@ describe('storage', () => {
           SupportedLanguages.JS,
           'petstore',
         ).load(),
-      ).rejects.toThrow('Sorry, this module only supports OpenAPI 3.0 and 3.1 definitions.');
-    });
-
-    it('should error if definition is an OpenAPI 3.2 file', async () => {
-      await expect(
-        new Storage(
-          require.resolve('@readme/oas-examples/3.2/json/petstore.json'),
-          SupportedLanguages.JS,
-          'petstore',
-        ).load(),
-      ).rejects.toThrow('Sorry, this module only supports OpenAPI 3.0 and 3.1 definitions.');
+      ).rejects.toThrow('Sorry, this module only supports OpenAPI 3.0, 3.1, and 3.2 definitions.');
     });
 
     it('should error if definition is not a valid openapi file', async () => {
@@ -568,6 +558,47 @@ describe('storage', () => {
         language: 'js',
         createdAt: expect.any(String),
       });
+    });
+
+    it('should be able to load and cache an OpenAPI 3.2 definition', async () => {
+      const file = require.resolve('@readme/oas-examples/3.2/json/petstore.json');
+      const storage = new Storage(file, SupportedLanguages.JS, 'petstore');
+
+      expect(storage.isInLockfile()).toBe(false);
+
+      await storage.load();
+
+      expect(storage.isInLockfile()).toBe(true);
+      expect(storage.getAPIDefinition().openapi).toBe('3.2.0');
+      expect(storage.getFromLockfile()).toStrictEqual({
+        private: true,
+        identifier: 'petstore',
+        source: file,
+        integrity: expect.stringMatching(/^sha512-/),
+        installerVersion: PACKAGE_VERSION,
+        language: 'js',
+        createdAt: expect.any(String),
+      });
+    });
+
+    it('should keep OpenAPI 3.2 tag parent, kind, and summary', async () => {
+      const file = require.resolve('@readme/oas-examples/3.2/json/tag-grouping.json');
+      const storage = new Storage(file, SupportedLanguages.JS, 'bookstore');
+
+      await storage.load();
+
+      const tags = storage.getAPIDefinition().tags;
+
+      expect(tags).toStrictEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'storefront', summary: 'Storefront', kind: 'nav' }),
+          expect.objectContaining({ name: 'catalog', summary: 'Catalog', parent: 'storefront', kind: 'nav' }),
+          expect.objectContaining({ name: 'books', summary: 'Books', parent: 'catalog', kind: 'nav' }),
+          expect.objectContaining({ name: 'beta', summary: 'Beta', kind: 'badge' }),
+          expect.objectContaining({ name: 'public', summary: 'Public', kind: 'audience' }),
+          expect.objectContaining({ name: 'wholesale', summary: 'Wholesale', parent: 'partner', kind: 'audience' }),
+        ]),
+      );
     });
   });
 

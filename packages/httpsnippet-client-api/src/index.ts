@@ -1,13 +1,13 @@
 import type { ReducedHelperObject } from '@readme/httpsnippet/helpers/reducer';
 import type { Client, ClientPlugin } from '@readme/httpsnippet/targets';
 import type { Operation } from 'oas/operation';
-import type { HttpMethods, OpenAPIDocument } from 'oas/types';
+import type { OpenAPIDocument, OperationMethod } from 'oas/types';
 
 import { CodeBuilder } from '@readme/httpsnippet/helpers/code-builder';
 import camelCase from 'camelcase';
 import { parse as parseContentType } from 'content-type';
 import Oas from 'oas';
-import { matchesMimeType } from 'oas/utils';
+import { matchesMimeType, supportedMethods } from 'oas/utils';
 import { isReservedOrBuiltinsLC } from 'reserved2';
 import stringifyObject from 'stringify-object';
 
@@ -18,6 +18,17 @@ import stringifyObject from 'stringify-object';
  * @example @petstore#n6kvf10vakpemvplx
  */
 const registryUUIDRegex = /^@(?<project>[a-zA-Z0-9-_]+)(\/?(?<version>.+))?#(?<uuid>[a-z0-9]+)$/;
+
+const fixedHttpMethods = new Set<string>(supportedMethods);
+
+/**
+ * Fixed Path Item methods (`get`, `query`, …) are case-insensitive. Custom OpenAPI 3.2 methods
+ * (`COPY`, `LOCK`) are matched against the key stored on `additionalOperations`.
+ *
+ */
+function isFixedHttpMethod(method: string) {
+  return fixedHttpMethods.has(method.toLowerCase());
+}
 
 /**
  * @note This function also exists in `api/fetcher`.
@@ -140,7 +151,9 @@ const client: Client<APIOptions> = {
       throw new Error('This HTTPSnippet client must have an `api.registryURI` option supplied to it.');
     }
 
-    const method = source.method.toLowerCase() as HttpMethods;
+    // Fixed methods are matched case-insensitively. Custom OpenAPI 3.2 methods such as `COPY`
+    // keep the casing from the HAR so lookup still finds the `additionalOperations` entry.
+    const method = (isFixedHttpMethod(source.method) ? source.method.toLowerCase() : source.method) as OperationMethod;
     const oas = new Oas(opts.api.definition);
     const apiDefinition = oas.getDefinition();
     const foundOperation = oas.findOperation(url, method);

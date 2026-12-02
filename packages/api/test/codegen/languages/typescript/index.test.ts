@@ -7,6 +7,8 @@ import path from 'node:path';
 
 import { dereferenceAPI, responses as mockResponse } from '@api/test-utils';
 import circular from '@readme/oas-examples/3.0/json/circular.json' with { type: 'json' };
+import openapi32Features from '@readme/oas-examples/3.2/json/openapi32-features.json' with { type: 'json' };
+import tagGrouping from '@readme/oas-examples/3.2/json/tag-grouping.json' with { type: 'json' };
 import { execa } from 'execa';
 import nock from 'nock';
 import Oas from 'oas';
@@ -53,6 +55,12 @@ function definitionWithInfo(info: Partial<OpenAPIDocument['info']>): OpenAPIDocu
 
 function generateSdk(definition: OpenAPIDocument) {
   const ts = new TSGenerator(Oas.init(definition), '../openapi.json', 'comment-escape');
+  return ts.generate();
+}
+
+async function generateOpenAPI32Sdk(definition: OpenAPIDocument) {
+  const oas = await dereferenceAPI(structuredClone(definition)).then(Oas.init);
+  const ts = new TSGenerator(oas, '../openapi.json', 'openapi32');
   return ts.generate();
 }
 
@@ -246,6 +254,35 @@ describe('typescript', () => {
       'should handle an api that has discriminators and no operation ids',
       assertSDKFixture('@api/test-utils/definitions/alby.json', 'alby'),
     );
+
+    describe('OpenAPI 3.2', () => {
+      it('should generate accessors for the query method and additionalOperations', async () => {
+        const files = await generateOpenAPI32Sdk(openapi32Features as OpenAPIDocument);
+        const sdk = files['src/sdk.ts'];
+
+        expect(sdk).toContain("return this.core.fetch('/anything/documents', 'query', body);");
+        expect(sdk).toContain("return this.core.fetch('/anything/files/{id}', 'COPY', metadata);");
+        expect(sdk).toContain("return this.core.fetch('/anything/files/{id}', 'LOCK', metadata);");
+        expect(sdk).toContain('queryDocuments');
+        expect(sdk).toContain('copyFile');
+        expect(sdk).toContain('lockFile');
+        expect(sdk).not.toContain('additionalOperations');
+      });
+
+      it('should document tag parent, kind, and summary on generated operations', async () => {
+        const files = await generateOpenAPI32Sdk(tagGrouping as OpenAPIDocument);
+        const sdk = files['src/sdk.ts'].replace(/\n\s*\*\s?/g, ' ').replace(/\s+/g, ' ');
+
+        expect(sdk).toContain('Tags: books (nav, Books, parent catalog); public (audience, Public).');
+        expect(sdk).toContain('Tags: books (nav, Books, parent catalog); partner (audience, Partners).');
+        expect(sdk).toContain(
+          'Tags: media (nav, Audiobooks, parent catalog); beta (badge, Beta); preview (badge, Preview); public (audience, Public).',
+        );
+        expect(sdk).toContain(
+          'Tags: orders (nav, Orders, parent checkout); wholesale (audience, Wholesale, parent partner).',
+        );
+      });
+    });
 
     describe('integration', () => {
       it('should be able to make an API request', async () => {

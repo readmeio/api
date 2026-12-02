@@ -2,7 +2,7 @@ import type { InstallerOptions } from '../../factory.js';
 import type { ExecaReturnValue } from 'execa';
 import type Oas from 'oas';
 import type { Operation } from 'oas/operation';
-import type { HttpMethods, OpenAPI31Document, SchemaObject } from 'oas/types';
+import type { OpenAPI31Document, OperationMethod, SchemaObject } from 'oas/types';
 import type { SemVer } from 'semver';
 import type {
   ClassDeclaration,
@@ -63,6 +63,36 @@ interface OperationTypeHousing {
  */
 const REF_PLACEHOLDER = '::convert::';
 const REF_PLACEHOLDER_REGEX = /"::convert::([a-zA-Z_$\\d]*)"/g;
+
+/**
+ * Describe OpenAPI 3.2 tag grouping for an operation docblock.
+ *
+ * `parent`, `kind`, and `summary` are 3.2 Tag Object fields. 3.0 and 3.1 tags do not have them,
+ * so this stays empty and generated SDKs for those definitions are unchanged.
+ *
+ */
+function formatOpenAPI32TagGrouping(operation: Operation): string | undefined {
+  const described = operation.getTags().flatMap(tag => {
+    const kind = 'kind' in tag && typeof tag.kind === 'string' ? tag.kind : undefined;
+    const summary = 'summary' in tag && typeof tag.summary === 'string' ? tag.summary : undefined;
+    const parent = 'parent' in tag && typeof tag.parent === 'string' ? tag.parent : undefined;
+    if (!kind && !summary && !parent) {
+      return [];
+    }
+
+    const details = [kind, summary, parent ? `parent ${parent}` : undefined].filter((detail): detail is string =>
+      Boolean(detail),
+    );
+
+    return [`${tag.name} (${details.join(', ')})`];
+  });
+
+  if (!described.length) {
+    return;
+  }
+
+  return `Tags: ${described.join('; ')}.`;
+}
 
 function handleExecSuccess(res: ExecaReturnValue<string>, opts: InstallerOptions = {}) {
   if (opts.dryRun) {
@@ -862,7 +892,8 @@ Generated at ${createdAt}
     let docblock: OptionalKind<JSDocStructure> = {};
     const summary = operation.getSummary();
     const description = operation.getDescription();
-    if (summary || description) {
+    const tagGrouping = formatOpenAPI32TagGrouping(operation);
+    if (summary || description || tagGrouping) {
       // To keep our generated docblocks clean we should only add the `@summary` tag if we've
       // got both a summary and a description present on the operation, otherwise we can alternate
       // what we surface the main docblock description.
@@ -871,6 +902,11 @@ Generated at ${createdAt}
           writer.writeLine(docblockEscape(wordWrap(description)));
         } else if (summary) {
           writer.writeLine(docblockEscape(wordWrap(summary)));
+        }
+
+        if (tagGrouping) {
+          writer.conditionalNewLine(Boolean(description || summary));
+          writer.writeLine(docblockEscape(wordWrap(tagGrouping)));
         }
 
         writer.newLineIfLastNot();
@@ -1060,13 +1096,13 @@ Generated at ${createdAt}
    */
   private loadOperationsAndMethods() {
     const operations: Record</* operationId */ string, OperationTypeHousing> = {};
-    const methods = new Set<HttpMethods>();
+    const methods = new Set<OperationMethod>();
 
-    // Prepare all of the schemas that we need to process for every operation within this API
-    // definition.
+    // `getPaths()` includes fixed methods (`get`, `query`) and OpenAPI 3.2 `additionalOperations`
+    // entries (`COPY`, `LOCK`). Custom methods are not part of the fixed `HttpMethods` union.
     Object.entries(this.spec.getPaths()).forEach(([, ops]) => {
-      Object.entries(ops).forEach(([method, operation]: [string, Operation]) => {
-        methods.add(method as HttpMethods);
+      Object.entries(ops).forEach(([, operation]: [string, Operation]) => {
+        methods.add(operation.method);
 
         const operationId = operation.getOperationId({
           // This `camelCase` option will clean up any weird characters that might be present in

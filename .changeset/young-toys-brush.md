@@ -5,4 +5,4 @@ httpsnippet-client-api: patch
 
 ---
 
-fix: temporarily disabling access to OpenAPI 3.2 definitions until we're ready to support themy
+feat: support OpenAPI 3.2 definitions, including the `query` method, custom methods in `additionalOperations`, and tag `parent`, `kind`, and `summary`

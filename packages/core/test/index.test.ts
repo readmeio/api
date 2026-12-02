@@ -9,6 +9,7 @@ import securitySpec from '@readme/oas-examples/3.0/json/security.json' with { ty
 import serverVariablesSpec from '@readme/oas-examples/3.0/json/server-variables.json' with { type: 'json' };
 import usptoSpec from '@readme/oas-examples/3.0/json/uspto.json' with { type: 'json' };
 import parametersStyleSpec from '@readme/oas-examples/3.1/json/parameters-style.json' with { type: 'json' };
+import openapi32Features from '@readme/oas-examples/3.2/json/openapi32-features.json' with { type: 'json' };
 import datauri from 'datauri';
 import nock from 'nock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -381,6 +382,54 @@ describe('APICore', () => {
         await petstoreTimeout.fetch(`/pet/${petId}`, 'delete').then(({ status }) => {
           expect(status).toBe(204);
         });
+      });
+    });
+  });
+
+  describe('OpenAPI 3.2', () => {
+    let features: APICore;
+
+    beforeEach(() => {
+      features = new APICore(openapi32Features);
+    });
+
+    it('should send a QUERY request for the query method', async () => {
+      const body = { filter: 'quarterly' };
+      nock('https://httpbin.org')
+        .intercept('/anything/documents', 'QUERY')
+        .reply(async (request: Request) => {
+          return [200, { method: request.method, body: await request.json() }];
+        });
+
+      await features.fetch('/anything/documents', 'query', body).then(({ data, status }) => {
+        expect(status).toBe(200);
+        expect(data).toStrictEqual({ method: 'QUERY', body });
+      });
+    });
+
+    it('should send custom methods declared in additionalOperations', async () => {
+      nock('https://httpbin.org')
+        .intercept('/anything/files/file_1', 'COPY')
+        .reply((request: Request) => {
+          return [201, { method: request.method, destination: request.headers.get('destination') }];
+        });
+
+      nock('https://httpbin.org')
+        .intercept('/anything/files/file_1', 'LOCK')
+        .reply((request: Request) => {
+          return [200, { method: request.method }];
+        });
+
+      await features
+        .fetch('/anything/files/{id}', 'COPY', undefined, { id: 'file_1', Destination: '/archive/file_1' })
+        .then(({ data, status }) => {
+          expect(status).toBe(201);
+          expect(data).toStrictEqual({ method: 'COPY', destination: '/archive/file_1' });
+        });
+
+      await features.fetch('/anything/files/{id}', 'LOCK', undefined, { id: 'file_1' }).then(({ data, status }) => {
+        expect(status).toBe(200);
+        expect(data).toStrictEqual({ method: 'LOCK' });
       });
     });
   });
