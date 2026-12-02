@@ -483,7 +483,9 @@ describe('#prepareParams', () => {
 
   describe('defaults', () => {
     it('should prefill defaults for required body parameters if not supplied', async () => {
-      const oas = await dereferenceAPI(structuredClone(nestedDefaultsSpec) as unknown as OpenAPIDocument).then(Oas.init);
+      const oas = await dereferenceAPI(structuredClone(nestedDefaultsSpec) as unknown as OpenAPIDocument).then(
+        Oas.init,
+      );
       const operation = oas.operation('/pet', 'post');
 
       await expect(prepareParams(operation, { id: 404 })).resolves.toStrictEqual({
