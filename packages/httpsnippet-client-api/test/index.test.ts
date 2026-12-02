@@ -112,6 +112,7 @@ describe('httpsnippet-client-api', () => {
         // `OpenAPIParser.validate()` updates the spec that's passed and we just want to validate
         // it here so we need to clone the object.
         const spec = JSON.parse(JSON.stringify(mock.definition));
+
         await expect(spec).toBeAValidOpenAPIDefinition();
 
         const expected = await fs.readFile(path.join(DATASETS_DIR, snippet, 'output.js'), 'utf-8');

@@ -149,6 +149,7 @@ function assertSDKFixture(file: string, fixture: string) {
 
     // Make sure that we can load the SDK without any TS compilation errors.
     const sdk = await import(`${dir}/src/index.ts`).then(r => r.default);
+
     expect(sdk.constructor.name).toBe('SDK');
   };
 }
@@ -188,6 +189,7 @@ describe('typescript', () => {
       await ts.install(storage, { logger, dryRun: true });
 
       const { stdout } = await execa('ls', ['-R1'], { cwd: storage.getIdentifierStorageDir() });
+
       expect(stdout).toContain('index.ts');
       expect(stdout).toContain('schemas');
       expect(stdout).toContain('Pet.ts');
@@ -307,6 +309,7 @@ describe('typescript', () => {
         expect(index).not.toContain('contact-name */');
 
         const sdk = await importGeneratedSdk(definition, files);
+
         expect(sdk.constructor.name).toBe('SDK');
         expect(Reflect.get(globalThis, commentBreakoutMarker)).toBeUndefined();
       });
@@ -336,6 +339,7 @@ describe('typescript', () => {
         expect(index.match(/\*\//g)).toStrictEqual(['*/']);
 
         const sdk = await importGeneratedSdk(definition, files);
+
         expect(sdk.constructor.name).toBe('SDK');
         expect(Reflect.get(globalThis, commentBreakoutMarker)).toBeUndefined();
       });
@@ -353,6 +357,7 @@ describe('typescript', () => {
         });
 
         const ts = new TSGenerator(oas, 'no-paths', './no-paths.json');
+
         await expect(ts.generate()).rejects.toThrow(
           'Sorry, this OpenAPI definition does not have any operation paths to generate an SDK for.',
         );

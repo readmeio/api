@@ -167,6 +167,7 @@ describe('#prepareParams', () => {
         const body = require.resolve('@api/test-utils/fixtures/owlbert.png');
 
         const res = await prepareParams(operation, body);
+
         expect(res.body).toContain('data:image/png;name=owlbert.png;base64,');
         expect(res.files?.['owlbert.png']).toBeInstanceOf(Buffer);
       });
@@ -176,6 +177,7 @@ describe('#prepareParams', () => {
         const body = fs.createReadStream(require.resolve('@api/test-utils/fixtures/owlbert.png'));
 
         const res = await prepareParams(operation, body);
+
         expect(res.body).toContain('data:image/png;name=owlbert.png;base64,');
         expect(res.files?.['owlbert.png']).toBeInstanceOf(Buffer);
       });
@@ -189,6 +191,7 @@ describe('#prepareParams', () => {
         };
 
         const res = await prepareParams(operation, body);
+
         expect(res.body.documentFile).toContain('data:application/json;name=readme-legacy.json;base64,');
         expect(res.files?.['readme-legacy.json']).toBeInstanceOf(Buffer);
       });
@@ -200,6 +203,7 @@ describe('#prepareParams', () => {
         };
 
         const res = await prepareParams(operation, body);
+
         expect(res.body.documentFile).toContain('data:image/png;name=owlbert.png;base64,');
         expect(res.files?.['owlbert.png']).toBeInstanceOf(Buffer);
       });
@@ -211,6 +215,7 @@ describe('#prepareParams', () => {
         };
 
         const res = await prepareParams(operation, body);
+
         expect(res.body.documentFile).toContain('data:image/png;name=owlbert.png;base64,');
         expect(res.files?.['owlbert.png']).toBeInstanceOf(Buffer);
       });
