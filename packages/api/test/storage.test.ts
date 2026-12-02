@@ -491,7 +491,17 @@ describe('storage', () => {
           SupportedLanguages.JS,
           'petstore',
         ).load(),
-      ).rejects.toThrow('Sorry, this module only supports OpenAPI definitions.');
+      ).rejects.toThrow('Sorry, this module only supports OpenAPI 3.0 and 3.1 definitions.');
+    });
+
+    it('should error if definition is an OpenAPI 3.2 file', async () => {
+      await expect(
+        new Storage(
+          require.resolve('@readme/oas-examples/3.2/json/petstore.json'),
+          SupportedLanguages.JS,
+          'petstore',
+        ).load(),
+      ).rejects.toThrow('Sorry, this module only supports OpenAPI 3.0 and 3.1 definitions.');
     });
 
     it('should error if definition is not a valid openapi file', async () => {
