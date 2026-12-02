@@ -1,7 +1,7 @@
 // oxlint-disable no-param-reassign -- We're intentionally mutating these parameters.
 import type { ReadStream } from 'node:fs';
 import type { Operation } from 'oas/operation';
-import type { DataForHAR, ParameterObject, SchemaObject } from 'oas/types';
+import type { DataForHAR, ParameterObject } from 'oas/types';
 
 import stream from 'node:stream';
 
@@ -269,8 +269,8 @@ export default async function prepareParams(
 
       // @todo add support for `type: array`, `oneOf` and `anyOf`
       if (payloadJsonSchema.schema?.properties) {
-        Object.entries(payloadJsonSchema.schema?.properties)
-          .filter(([, schema]: [string, SchemaObject]) => schema?.format === 'binary')
+        Object.entries(payloadJsonSchema.schema.properties)
+          .filter(([, schema]) => typeof schema !== 'boolean' && schema.format === 'binary')
           .filter(([prop]) => Object.keys(params.body).includes(prop))
           .forEach(([prop]) => {
             conversions.push(processFile(prop, params.body[prop]));

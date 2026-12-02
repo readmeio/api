@@ -1,10 +1,9 @@
-import type { OASDocument } from 'oas/types';
-
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { load as loadYAML } from 'js-yaml';
 import OASNormalize from 'oas-normalize';
+import { isSwagger, type OASDocument } from 'oas/types';
 
 export default class Fetcher {
   uri: OASDocument | string;
@@ -124,7 +123,7 @@ export default class Fetcher {
   }
 
   static async validate(json: OASDocument) {
-    if (json.swagger) {
+    if (isSwagger(json)) {
       throw new Error('Sorry, this module only supports OpenAPI definitions.');
     }
 

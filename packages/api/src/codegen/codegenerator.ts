@@ -1,7 +1,7 @@
 import type Storage from '../storage.js';
 import type { InstallerOptions } from './factory.js';
 import type Oas from 'oas';
-import type { OpenAPIV3_1 } from 'openapi-types';
+import type { OpenAPI31Document } from 'oas/types';
 
 import { findLicense } from 'license';
 
@@ -87,7 +87,7 @@ export default abstract class CodeGenerator {
       );
     }
 
-    const infoObject = this.spec.api.info as OpenAPIV3_1.InfoObject;
+    const infoObject = this.spec.api.info as OpenAPI31Document['info'];
     if (infoObject?.license?.name || infoObject?.license?.identifier) {
       let spdxLicense: string;
       if (infoObject?.license?.identifier) {

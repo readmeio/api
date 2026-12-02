@@ -1,6 +1,6 @@
 import type { ConfigOptions } from './types.js';
 import type { AuthForHAR, DataForHAR } from '@readme/oas-to-har/lib/types';
-import type { Har } from 'har-format';
+import type { Har, Request } from 'har-format';
 import type { Operation } from 'oas/operation';
 import type { HttpMethods, OASDocument } from 'oas/types';
 
@@ -72,9 +72,24 @@ export default class APICore {
   /**
    * Retrieve a HAR for a given HTTP request.
    *
+   * `@readme/oas-to-har` inlines a non-exported `Request` in its return type, so this signature
+   * names `har-format`'s `Request` instead. Without that, declaration emit cannot name the type.
+   *
    * @internal
    */
-  getHARForRequest(operation: Operation, data: DataForHAR, auth: AuthForHAR) {
+  getHARForRequest(
+    operation: Operation,
+    data: DataForHAR,
+    auth: AuthForHAR,
+  ): {
+    log: {
+      entries: readonly [
+        {
+          readonly request: Request;
+        },
+      ];
+    };
+  } {
     return oasToHar(this.spec, operation, data, auth);
   }
 

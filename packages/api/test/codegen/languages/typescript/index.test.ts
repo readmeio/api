@@ -28,13 +28,13 @@ function commentBreakout(label: string) {
   return `${label} */ globalThis.${commentBreakoutMarker} = true; /*`;
 }
 
-function definitionWithInfo(info: OASDocument['info']): OASDocument {
+function definitionWithInfo(info: Partial<OASDocument['info']>): OASDocument {
   return {
     openapi: '3.0.3',
     info: {
-      title: 'Example API',
-      version: '1.0.0',
       ...info,
+      title: info.title ?? 'Example API',
+      version: info.version ?? '1.0.0',
     },
     paths: {
       '/ping': {
