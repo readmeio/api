@@ -36,6 +36,7 @@ describe('fetcher', () => {
 
     it("shouldn't detect absolute file paths as registry accessors", () => {
       const file = require.resolve('@readme/oas-examples/3.0/json/petstore-simple.json');
+
       expect(Fetcher.isAPIRegistryUUID(file)).toBe(false);
     });
 
@@ -208,6 +209,7 @@ describe('fetcher', () => {
         const fetcher = new Fetcher(require.resolve('@readme/oas-examples/3.0/json/readme-legacy.json'));
 
         const res = await fetcher.load();
+
         expect(res.paths?.['/api-specification']?.get?.parameters).toBeDereferenced();
       });
 
@@ -229,6 +231,7 @@ describe('fetcher', () => {
         const fetcher = new Fetcher(file);
 
         const res = await fetcher.load();
+
         expect(res.paths?.['/api-specification']?.get?.parameters).toBeDereferenced();
       });
     });
