@@ -127,7 +127,9 @@ function assertSDKFixture(file: string, fixture: string) {
             const actualFilePath = path.join(dir, actualFileName);
             // oxlint-disable-next-line no-console -- Debug when regenerating fixtures.
             console.info('[creating sdk fixture]', actualFilePath);
-            return fs.writeFile(actualFilePath, actualFiles[actualFileName]);
+            return fs.mkdir(path.dirname(actualFilePath), { recursive: true }).then(() => {
+              return fs.writeFile(actualFilePath, actualFiles[actualFileName]);
+            });
           }
           return true;
         }),
@@ -256,6 +258,11 @@ describe('typescript', () => {
     );
 
     describe('OpenAPI 3.2', () => {
+      it(
+        'should work against an OpenAPI 3.2 definition',
+        assertSDKFixture('@readme/oas-examples/3.2/json/openapi32-features.json', 'openapi32-features'),
+      );
+
       it('should generate accessors for the query method and additionalOperations', async () => {
         const files = await generateOpenAPI32Sdk(openapi32Features as OpenAPIDocument);
         const sdk = files['src/sdk.ts'];
