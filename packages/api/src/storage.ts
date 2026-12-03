@@ -336,7 +336,7 @@ export default class Storage {
       fs.mkdirSync(Storage.dir, { recursive: true });
     }
 
-    // Create the `.api/apis/` diretory where we'll be storing API definitions.
+    // Create the `.api/apis/` directory where we'll be storing API definitions.
     if (!fs.existsSync(Storage.getAPIsDir())) {
       fs.mkdirSync(Storage.getAPIsDir(), { recursive: true });
     }

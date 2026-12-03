@@ -144,7 +144,7 @@ export default class Fetcher {
     });
 
     await normalize.validate().catch(err => {
-      // Zhuzh up this error message a bit so our errors here are consistenly prefixed with "Sorry".
+      // Zhuzh up this error message a bit so our errors here are consistently prefixed with "Sorry".
       if (err.message === 'The supplied API definition is unsupported.') {
         throw new Error("Sorry, that doesn't look like a valid OpenAPI definition.");
       }
