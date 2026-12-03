@@ -20,7 +20,7 @@ if (classifyInvocation(cliArgs) === 'restless') {
 
     /**
      * Instead of using Commander's `executableDir` API for loading in external command files we're
-     * programatically doing it like this because it's cleaner for us to let Commander manage option
+     * programmatically doing it like this because it's cleaner for us to let Commander manage option
      * and argument parsing within this file than having each command  manage that itself.
      */
     Object.entries(commands).forEach(([, cmd]: [string, Command]) => {

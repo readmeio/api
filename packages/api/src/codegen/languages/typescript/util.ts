@@ -133,7 +133,7 @@ export function jsonPointerToPath(pointer: string): (string | number)[] {
  * Convert a string that might contain spaces or special characters to one that can safely be used
  * as a TypeScript interface or enum name.
  *
- * This function has been adapted and slighty modified from `json-schema-to-typescript`.
+ * This function has been adapted and slightly modified from `json-schema-to-typescript`.
  *
  * @license MIT
  * @see {@link https://github.com/bcherny/json-schema-to-typescript}

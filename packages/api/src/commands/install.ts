@@ -89,7 +89,7 @@ cmd
     const language = await getLanguage(options);
 
     // @todo let them know that we're going to be creating a `.api/ directory
-    // @todo detect if they have a gitigore and .npmignore and if .api woudl be ignored by that
+    // @todo detect if they have a gitigore and .npmignore and if .api would be ignored by that
     // @todo don't support swagger files without upconverting them
 
     if (Storage.isInLockFile({ source: uri })) {
