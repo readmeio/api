@@ -1,4 +1,28 @@
 {
+  "editor.defaultFormatter": "oxc.oxc-vscode",
+  "editor.codeActionsOnSave": {
+    "source.fixAll": "explicit"
+  },
+  "editor.formatOnSave": true,
+
+  // Explicitly disable non-Oxc extensions to avoid conflicts.
+  "biome.enabled": false,
+  "eslint.enable": false,
+  "oxc.enable.oxfmt": true,
+  "oxc.enable.oxlint": true,
+  "prettier.enable": false,
+
+  // Forcefully set the default formatter for all JS and TS files in this repository to Oxlint
+  // just in case somebody has it set to another formatter in their personal settings.
+  "[javascript]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode"
+  },
+  "[typescript]": {
+    "editor.defaultFormatter": "oxc.oxc-vscode"
+  },
+
+  // `typescript` is the TypeScript 6 compiler API that tsup still loads. The editor should use
+  // TypeScript 7, which is installed as `@typescript/native`.
   "js/ts.experimental.useTsgo": true,
   "js/ts.tsdk.path": "./node_modules/@typescript/native"
 }
