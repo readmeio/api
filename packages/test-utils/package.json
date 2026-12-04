@@ -15,7 +15,7 @@
     "vitest": "^5.1.2"
   },
   "devDependencies": {
-    "@types/caseless": "^0.12.3",
-    "typescript": "^5.8.2"
+    "@types/caseless": "^0.12.5",
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }
