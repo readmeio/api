@@ -8,7 +8,6 @@ import path from 'node:path';
 import { dereferenceAPI, responses as mockResponse } from '@api/test-utils';
 import circular from '@readme/oas-examples/3.0/json/circular.json' with { type: 'json' };
 import openapi32Features from '@readme/oas-examples/3.2/json/openapi32-features.json' with { type: 'json' };
-import tagGrouping from '@readme/oas-examples/3.2/json/tag-grouping.json' with { type: 'json' };
 import { execa } from 'execa';
 import nock from 'nock';
 import Oas from 'oas';
@@ -276,18 +275,16 @@ describe('typescript', () => {
         expect(sdk).not.toContain('additionalOperations');
       });
 
-      it('should document tag parent, kind, and summary on generated operations', async () => {
-        const files = await generateOpenAPI32Sdk(tagGrouping as OpenAPIDocument);
-        const sdk = files['src/sdk.ts'].replace(/\n\s*\*\s?/g, ' ').replace(/\s+/g, ' ');
+      it('does not yet generate a parameter for an OpenAPI 3.2 querystring parameter', async () => {
+        const files = await generateOpenAPI32Sdk(openapi32Features as OpenAPIDocument);
+        const sdk = files['src/sdk.ts'];
 
-        expect(sdk).toContain('Tags: books (nav, Books, parent catalog); public (audience, Public).');
-        expect(sdk).toContain('Tags: books (nav, Books, parent catalog); partner (audience, Partners).');
-        expect(sdk).toContain(
-          'Tags: media (nav, Audiobooks, parent catalog); beta (badge, Beta); preview (badge, Preview); public (audience, Public).',
-        );
-        expect(sdk).toContain(
-          'Tags: orders (nav, Orders, parent checkout); wholesale (audience, Wholesale, parent partner).',
-        );
+        // `in: querystring` is one content schema for the whole query string. It is not a named
+        // `query` parameter, and `getParametersAsJSONSchema` has no group for it, so the accessor
+        // is generated with no argument. `search` (`term`, `limit`) cannot be passed.
+        expect(sdk).toMatch(/searchDocuments\(\):/);
+        expect(sdk).not.toContain('searchDocuments(metadata');
+        expect(sdk).not.toContain('searchDocuments(body');
       });
     });
 

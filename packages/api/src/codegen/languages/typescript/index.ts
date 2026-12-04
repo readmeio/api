@@ -2,7 +2,7 @@ import type { InstallerOptions } from '../../factory.js';
 import type { ExecaReturnValue } from 'execa';
 import type Oas from 'oas';
 import type { Operation } from 'oas/operation';
-import type { OpenAPI31Document, OperationMethod, SchemaObject } from 'oas/types';
+import type { OpenAPI31Document, SchemaObject } from 'oas/types';
 import type { SemVer } from 'semver';
 import type {
   ClassDeclaration,
@@ -63,36 +63,6 @@ interface OperationTypeHousing {
  */
 const REF_PLACEHOLDER = '::convert::';
 const REF_PLACEHOLDER_REGEX = /"::convert::([a-zA-Z_$\\d]*)"/g;
-
-/**
- * Describe OpenAPI 3.2 tag grouping for an operation docblock.
- *
- * `parent`, `kind`, and `summary` are 3.2 Tag Object fields. 3.0 and 3.1 tags do not have them,
- * so this stays empty and generated SDKs for those definitions are unchanged.
- *
- */
-function formatOpenAPI32TagGrouping(operation: Operation): string | undefined {
-  const described = operation.getTags().flatMap(tag => {
-    const kind = 'kind' in tag && typeof tag.kind === 'string' ? tag.kind : undefined;
-    const summary = 'summary' in tag && typeof tag.summary === 'string' ? tag.summary : undefined;
-    const parent = 'parent' in tag && typeof tag.parent === 'string' ? tag.parent : undefined;
-    if (!kind && !summary && !parent) {
-      return [];
-    }
-
-    const details = [kind, summary, parent ? `parent ${parent}` : undefined].filter((detail): detail is string =>
-      Boolean(detail),
-    );
-
-    return [`${tag.name} (${details.join(', ')})`];
-  });
-
-  if (!described.length) {
-    return;
-  }
-
-  return `Tags: ${described.join('; ')}.`;
-}
 
 function handleExecSuccess(res: ExecaReturnValue<string>, opts: InstallerOptions = {}) {
   if (opts.dryRun) {
@@ -368,7 +338,7 @@ export default class TSGenerator extends CodeGenerator {
    *
    */
   private createSDKSource(sourceDirectory: Directory) {
-    const { operations } = this.loadOperationsAndMethods();
+    const operations = this.loadOperations();
 
     const sourceFile = sourceDirectory.createSourceFile('sdk.ts', '');
 
@@ -892,8 +862,7 @@ Generated at ${createdAt}
     let docblock: OptionalKind<JSDocStructure> = {};
     const summary = operation.getSummary();
     const description = operation.getDescription();
-    const tagGrouping = formatOpenAPI32TagGrouping(operation);
-    if (summary || description || tagGrouping) {
+    if (summary || description) {
       // To keep our generated docblocks clean we should only add the `@summary` tag if we've
       // got both a summary and a description present on the operation, otherwise we can alternate
       // what we surface the main docblock description.
@@ -902,11 +871,6 @@ Generated at ${createdAt}
           writer.writeLine(docblockEscape(wordWrap(description)));
         } else if (summary) {
           writer.writeLine(docblockEscape(wordWrap(summary)));
-        }
-
-        if (tagGrouping) {
-          writer.conditionalNewLine(Boolean(description || summary));
-          writer.writeLine(docblockEscape(wordWrap(tagGrouping)));
         }
 
         writer.newLineIfLastNot();
@@ -1089,21 +1053,15 @@ Generated at ${createdAt}
   }
 
   /**
-   * Scour through the current OpenAPI definition and compile a store of every operation, along
-   * with every HTTP method that's in use, and their available TypeScript types that we can use,
-   * along with every HTTP method that's in use.
+   * Compile every operation in the current OpenAPI definition and the TypeScript types the SDK
+   * can use for it. `getPaths()` includes fixed methods and OpenAPI 3.2 `additionalOperations`.
    *
    */
-  private loadOperationsAndMethods() {
+  private loadOperations() {
     const operations: Record</* operationId */ string, OperationTypeHousing> = {};
-    const methods = new Set<OperationMethod>();
 
-    // `getPaths()` includes fixed methods (`get`, `query`) and OpenAPI 3.2 `additionalOperations`
-    // entries (`COPY`, `LOCK`). Custom methods are not part of the fixed `HttpMethods` union.
-    Object.entries(this.spec.getPaths()).forEach(([, ops]) => {
-      Object.entries(ops).forEach(([, operation]: [string, Operation]) => {
-        methods.add(operation.method);
-
+    Object.values(this.spec.getPaths()).forEach(ops => {
+      Object.values(ops).forEach(operation => {
         const operationId = operation.getOperationId({
           // This `camelCase` option will clean up any weird characters that might be present in
           // the `operationId` so as we don't break TS compilation with an invalid method accessor.
@@ -1124,10 +1082,7 @@ Generated at ${createdAt}
       throw new Error('Sorry, this OpenAPI definition does not have any operation paths to generate an SDK for.');
     }
 
-    return {
-      operations,
-      methods,
-    };
+    return operations;
   }
 
   /**

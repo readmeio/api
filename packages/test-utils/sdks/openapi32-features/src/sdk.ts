@@ -75,8 +75,6 @@ export default class SDK {
   /**
    * Search documents with the HTTP QUERY method
    *
-   * Tags: Documents (parent Files).
-   *
    */
   queryDocuments(body: types.QueryDocumentsBodyParam): Promise<FetchResponse<200, types.QueryDocumentsResponse200>> {
     return this.core.fetch('/anything/documents', 'query', body);
@@ -84,8 +82,6 @@ export default class SDK {
 
   /**
    * Search documents with a `querystring` parameter
-   *
-   * Tags: Documents (parent Files).
    *
    */
   searchDocuments(): Promise<FetchResponse<200, types.SearchDocumentsResponse200>> {
@@ -95,8 +91,6 @@ export default class SDK {
   /**
    * Retrieve a file
    *
-   * Tags: Files (nav, File operations).
-   *
    */
   getFile(metadata: types.GetFileMetadataParam): Promise<FetchResponse<200, types.File>> {
     return this.core.fetch('/anything/files/{id}', 'get', metadata);
@@ -104,8 +98,6 @@ export default class SDK {
 
   /**
    * Copy a file with the WebDAV COPY method
-   *
-   * Tags: Files (nav, File operations).
    *
    */
   copyFile(metadata: types.CopyFileMetadataParam): Promise<FetchResponse<number, unknown>> {
@@ -115,8 +107,6 @@ export default class SDK {
   /**
    * Lock a file with the WebDAV LOCK method
    *
-   * Tags: Files (nav, File operations).
-   *
    */
   lockFile(metadata: types.LockFileMetadataParam): Promise<FetchResponse<number, unknown>> {
     return this.core.fetch('/anything/files/{id}', 'LOCK', metadata);
@@ -125,8 +115,6 @@ export default class SDK {
   /**
    * Stream events as JSON Lines
    *
-   * Tags: Events (nav).
-   *
    */
   streamEvents(): Promise<FetchResponse<200, types.Event>> {
     return this.core.fetch('/anything/events', 'get');
@@ -134,8 +122,6 @@ export default class SDK {
 
   /**
    * Upload a batch of events
-   *
-   * Tags: Events (nav).
    *
    */
   uploadEvents(body?: types.UploadEventsBodyParam): Promise<FetchResponse<number, unknown>> {
