@@ -5,7 +5,7 @@ category: 5d4c940cae4e610060475769
 
 Behind the scenes, `api` will:
 
-1. Fetch the supplied OpenAPI definition, either from a publically accessible URL, an absolute/relative path, or a [ReadMe API Registry ](https://docs.readme.com/reference/getapiregistry) UUID.
+1. Fetch the supplied OpenAPI definition, either from a publicly accessible URL, an absolute/relative path, or a [ReadMe API Registry ](https://docs.readme.com/reference/getapiregistry) UUID.
 2. Dereference the definition so it's easier for us to handle.
 3. Cache the definition so we don't need to re-fetch it.
 4. Process the definition into chainable methods for HTTP verbs and operation IDs.

@@ -77,7 +77,7 @@ export default abstract class CodeGenerator {
      * are fully crashing when attempting to codegen an SDK for an API definition that has a
      * circular reference.
      *
-     * In order to get v5 out the door we're not going to support this case initialy.
+     * In order to get v5 out the door we're not going to support this case initially.
      *
      * @see {@link https://github.com/readmeio/api/issues/549}
      */

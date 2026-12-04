@@ -275,9 +275,9 @@ export default class TSGenerator extends CodeGenerator {
     return this.project
       .getSourceFiles()
       .map(sourceFile => {
-        // `getFilePath` will always return a string that contains a preceeding directory separator
+        // `getFilePath` will always return a string that contains a preceding directory separator
         // however when we're creating these codegen'd files that may cause us to create that file
-        // in the root directory (because it's preceeded by a `/`). We don't want that to happen so
+        // in the root directory (because it's preceded by a `/`). We don't want that to happen so
         // we're slicing off that first character.
         let filePath = sourceFile.getFilePath().toString();
         filePath = filePath.substring(1);
