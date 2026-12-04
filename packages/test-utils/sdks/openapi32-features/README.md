@@ -16,7 +16,7 @@ openapi32Features.searchDocuments()
 
 Here's some additional info about the generated SDK:
 
-`api` version: 7.0.0-mock
-Generated at 2023-10-25T00:00:00.000Z
+`api` version: 8.0.0
+Generated at 2026-12-04T00:00:00.000Z
 
 --->

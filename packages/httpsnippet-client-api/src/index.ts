@@ -140,7 +140,6 @@ const client: Client<APIOptions> = {
       throw new Error('This HTTPSnippet client must have an `api.registryURI` option supplied to it.');
     }
 
-    // `oas` matches fixed methods and OpenAPI 3.2 custom methods case-insensitively.
     const method = source.method satisfies OperationMethod;
     const oas = new Oas(opts.api.definition);
     const apiDefinition = oas.getDefinition();

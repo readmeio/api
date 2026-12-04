@@ -491,7 +491,7 @@ describe('storage', () => {
           SupportedLanguages.JS,
           'petstore',
         ).load(),
-      ).rejects.toThrow('Sorry, this module only supports OpenAPI 3.0, 3.1, and 3.2 definitions.');
+      ).rejects.toThrow('Sorry, this module only supports OpenAPI definitions.');
     });
 
     it('should error if definition is not a valid openapi file', async () => {

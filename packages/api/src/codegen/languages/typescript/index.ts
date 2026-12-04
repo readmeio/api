@@ -1053,8 +1053,9 @@ Generated at ${createdAt}
   }
 
   /**
-   * Compile every operation in the current OpenAPI definition and the TypeScript types the SDK
-   * can use for it. `getPaths()` includes fixed methods and OpenAPI 3.2 `additionalOperations`.
+   * Scour through the current OpenAPI definition and compile a store of every operation, along
+   * with every HTTP method that's in use, and their available TypeScript types that we can use,
+   * along with every HTTP method that's in use.
    *
    */
   private loadOperations() {

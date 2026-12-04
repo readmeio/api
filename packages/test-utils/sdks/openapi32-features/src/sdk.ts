@@ -9,7 +9,7 @@ export default class SDK {
   core: APICore;
 
   constructor() {
-    this.core = new APICore(definition, 'openapi32-features/1.0.0 (api/7.0.0-mock)');
+    this.core = new APICore(definition, 'openapi32-features/1.0.0 (api/8.0.0)');
   }
 
   /**

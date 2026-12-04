@@ -257,6 +257,11 @@ describe('typescript', () => {
     );
 
     describe('OpenAPI 3.2', () => {
+      beforeEach(() => {
+        packageInfoSpy.mockReturnValue('8.0.0');
+        vi.setSystemTime(new Date('2026-12-04'));
+      });
+
       it(
         'should work against an OpenAPI 3.2 definition',
         assertSDKFixture('@readme/oas-examples/3.2/json/openapi32-features.json', 'openapi32-features'),
