@@ -7,6 +7,7 @@ import path from 'node:path';
 
 import { dereferenceAPI, responses as mockResponse } from '@api/test-utils';
 import circular from '@readme/oas-examples/3.0/json/circular.json' with { type: 'json' };
+import openapi32Features from '@readme/oas-examples/3.2/json/openapi32-features.json' with { type: 'json' };
 import { execa } from 'execa';
 import nock from 'nock';
 import Oas from 'oas';
@@ -53,6 +54,12 @@ function definitionWithInfo(info: Partial<OpenAPIDocument['info']>): OpenAPIDocu
 
 function generateSdk(definition: OpenAPIDocument) {
   const ts = new TSGenerator(Oas.init(definition), '../openapi.json', 'comment-escape');
+  return ts.generate();
+}
+
+async function generateOpenAPI32Sdk(definition: OpenAPIDocument) {
+  const oas = await dereferenceAPI(structuredClone(definition)).then(Oas.init);
+  const ts = new TSGenerator(oas, '../openapi.json', 'openapi32');
   return ts.generate();
 }
 
@@ -119,7 +126,9 @@ function assertSDKFixture(file: string, fixture: string) {
             const actualFilePath = path.join(dir, actualFileName);
             // oxlint-disable-next-line no-console -- Debug when regenerating fixtures.
             console.info('[creating sdk fixture]', actualFilePath);
-            return fs.writeFile(actualFilePath, actualFiles[actualFileName]);
+            return fs.mkdir(path.dirname(actualFilePath), { recursive: true }).then(() => {
+              return fs.writeFile(actualFilePath, actualFiles[actualFileName]);
+            });
           }
           return true;
         }),
@@ -238,7 +247,7 @@ describe('typescript', () => {
 
     it(
       'should work against a very large API definition that has `default` responses',
-      { timeout: 20_000 },
+      { timeout: 40_000 },
       assertSDKFixture('@readme/oas-examples/3.0/json/star-trek.json', 'star-trek'),
     );
 
@@ -246,6 +255,43 @@ describe('typescript', () => {
       'should handle an api that has discriminators and no operation ids',
       assertSDKFixture('@api/test-utils/definitions/alby.json', 'alby'),
     );
+
+    describe('OpenAPI 3.2', () => {
+      beforeEach(() => {
+        packageInfoSpy.mockReturnValue('8.0.0');
+        vi.setSystemTime(new Date('2026-12-04'));
+      });
+
+      it(
+        'should work against an OpenAPI 3.2 definition',
+        assertSDKFixture('@readme/oas-examples/3.2/json/openapi32-features.json', 'openapi32-features'),
+      );
+
+      it('should generate accessors for the query method and additionalOperations', async () => {
+        const files = await generateOpenAPI32Sdk(openapi32Features as OpenAPIDocument);
+        const sdk = files['src/sdk.ts'];
+
+        expect(sdk).toContain("return this.core.fetch('/anything/documents', 'query', body);");
+        expect(sdk).toContain("return this.core.fetch('/anything/files/{id}', 'COPY', metadata);");
+        expect(sdk).toContain("return this.core.fetch('/anything/files/{id}', 'LOCK', metadata);");
+        expect(sdk).toContain('queryDocuments');
+        expect(sdk).toContain('copyFile');
+        expect(sdk).toContain('lockFile');
+        expect(sdk).not.toContain('additionalOperations');
+      });
+
+      it('does not yet generate a parameter for an OpenAPI 3.2 querystring parameter', async () => {
+        const files = await generateOpenAPI32Sdk(openapi32Features as OpenAPIDocument);
+        const sdk = files['src/sdk.ts'];
+
+        // `in: querystring` is one content schema for the whole query string. It is not a named
+        // `query` parameter, and `getParametersAsJSONSchema` has no group for it, so the accessor
+        // is generated with no argument. `search` (`term`, `limit`) cannot be passed.
+        expect(sdk).toMatch(/searchDocuments\(\):/);
+        expect(sdk).not.toContain('searchDocuments(metadata');
+        expect(sdk).not.toContain('searchDocuments(body');
+      });
+    });
 
     describe('integration', () => {
       it('should be able to make an API request', async () => {

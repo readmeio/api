@@ -2,7 +2,7 @@ import type { InstallerOptions } from '../../factory.js';
 import type { ExecaReturnValue } from 'execa';
 import type Oas from 'oas';
 import type { Operation } from 'oas/operation';
-import type { HttpMethods, OpenAPI31Document, SchemaObject } from 'oas/types';
+import type { OpenAPI31Document, SchemaObject } from 'oas/types';
 import type { SemVer } from 'semver';
 import type {
   ClassDeclaration,
@@ -338,7 +338,7 @@ export default class TSGenerator extends CodeGenerator {
    *
    */
   private createSDKSource(sourceDirectory: Directory) {
-    const { operations } = this.loadOperationsAndMethods();
+    const operations = this.loadOperations();
 
     const sourceFile = sourceDirectory.createSourceFile('sdk.ts', '');
 
@@ -1058,16 +1058,11 @@ Generated at ${createdAt}
    * along with every HTTP method that's in use.
    *
    */
-  private loadOperationsAndMethods() {
+  private loadOperations() {
     const operations: Record</* operationId */ string, OperationTypeHousing> = {};
-    const methods = new Set<HttpMethods>();
 
-    // Prepare all of the schemas that we need to process for every operation within this API
-    // definition.
-    Object.entries(this.spec.getPaths()).forEach(([, ops]) => {
-      Object.entries(ops).forEach(([method, operation]: [string, Operation]) => {
-        methods.add(method as HttpMethods);
-
+    Object.values(this.spec.getPaths()).forEach(ops => {
+      Object.values(ops).forEach(operation => {
         const operationId = operation.getOperationId({
           // This `camelCase` option will clean up any weird characters that might be present in
           // the `operationId` so as we don't break TS compilation with an invalid method accessor.
@@ -1088,10 +1083,7 @@ Generated at ${createdAt}
       throw new Error('Sorry, this OpenAPI definition does not have any operation paths to generate an SDK for.');
     }
 
-    return {
-      operations,
-      methods,
-    };
+    return operations;
   }
 
   /**

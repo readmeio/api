@@ -1,7 +1,7 @@
 import type { ReducedHelperObject } from '@readme/httpsnippet/helpers/reducer';
 import type { Client, ClientPlugin } from '@readme/httpsnippet/targets';
 import type { Operation } from 'oas/operation';
-import type { HttpMethods, OpenAPIDocument } from 'oas/types';
+import type { OpenAPIDocument, OperationMethod } from 'oas/types';
 
 import { CodeBuilder } from '@readme/httpsnippet/helpers/code-builder';
 import camelCase from 'camelcase';
@@ -140,7 +140,7 @@ const client: Client<APIOptions> = {
       throw new Error('This HTTPSnippet client must have an `api.registryURI` option supplied to it.');
     }
 
-    const method = source.method.toLowerCase() as HttpMethods;
+    const method = source.method satisfies OperationMethod;
     const oas = new Oas(opts.api.definition);
     const apiDefinition = oas.getDefinition();
     const foundOperation = oas.findOperation(url, method);

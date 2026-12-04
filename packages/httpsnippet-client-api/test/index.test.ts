@@ -8,6 +8,7 @@ import path from 'node:path';
 
 import { addClientPlugin, HTTPSnippet } from '@readme/httpsnippet';
 import readme from '@readme/oas-examples/3.0/json/readme-legacy.json' with { type: 'json' };
+import openapi32Features from '@readme/oas-examples/3.2/json/openapi32-features.json' with { type: 'json' };
 import toBeAValidOpenAPIDefinition from 'jest-expect-openapi';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -163,6 +164,67 @@ developers.findPetsByStatus({status: 'available', accept: 'application/xml'})
 
 metroTransit.auth('123');
 metroTransit.findPetsByStatus({status: 'available', accept: 'application/xml'})
+  .then(({ data }) => console.log(data))
+  .catch(err => console.error(err));`);
+      });
+    });
+
+    describe('OpenAPI 3.2', () => {
+      it('should generate a snippet for the query method', () => {
+        const har = {
+          bodySize: 0,
+          cookies: [],
+          headers: [{ name: 'content-type', value: 'application/json' }],
+          headersSize: 0,
+          httpVersion: 'HTTP/1.1',
+          method: 'QUERY',
+          postData: {
+            mimeType: 'application/json',
+            text: JSON.stringify({ filter: 'quarterly' }),
+          },
+          queryString: [],
+          url: 'https://httpbin.org/anything/documents',
+        };
+
+        const code = new HTTPSnippet(har as Request).convert('node', 'api', {
+          api: {
+            definition: openapi32Features,
+            identifier: 'features',
+            registryURI: '@features/v1.0#17273l2glm9fq4l5',
+          },
+        })[0];
+
+        expect(code).toBe(`import features from '@api/features';
+
+features.queryDocuments({filter: 'quarterly'})
+  .then(({ data }) => console.log(data))
+  .catch(err => console.error(err));`);
+      });
+
+      it('should generate a snippet for an additionalOperations method', () => {
+        const har = {
+          bodySize: 0,
+          cookies: [],
+          headers: [{ name: 'Destination', value: '/archive/file_1' }],
+          headersSize: 0,
+          httpVersion: 'HTTP/1.1',
+          method: 'COPY',
+          postData: { mimeType: 'application/octet-stream' },
+          queryString: [],
+          url: 'https://httpbin.org/anything/files/file_1',
+        };
+
+        const code = new HTTPSnippet(har as Request).convert('node', 'api', {
+          api: {
+            definition: openapi32Features,
+            identifier: 'features',
+            registryURI: '@features/v1.0#17273l2glm9fq4l5',
+          },
+        })[0];
+
+        expect(code).toBe(`import features from '@api/features';
+
+features.copyFile({id: 'file_1', Destination: '/archive/file_1'})
   .then(({ data }) => console.log(data))
   .catch(err => console.error(err));`);
       });

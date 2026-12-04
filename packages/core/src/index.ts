@@ -2,7 +2,7 @@ import type { ConfigOptions } from './types.js';
 import type { AuthForHAR, DataForHAR } from '@readme/oas-to-har/lib/types';
 import type { Har, Request } from 'har-format';
 import type { Operation } from 'oas/operation';
-import type { HttpMethods, OpenAPIDocument } from 'oas/types';
+import type { OpenAPIDocument, OperationMethod } from 'oas/types';
 
 import oasToHar from '@readme/oas-to-har';
 import fetchHar from 'fetch-har';
@@ -60,7 +60,7 @@ export default class APICore {
 
   async fetch<HTTPStatus extends number = number>(
     path: string,
-    method: HttpMethods,
+    method: OperationMethod,
     body?: unknown,
     metadata?: Record<string, unknown>,
   ) {
