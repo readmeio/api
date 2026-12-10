@@ -313,10 +313,10 @@ describe('typescript', () => {
         } as unknown as OpenAPIDocument);
 
         expect(files['src/sdk.ts']).toMatch(
-          /mSearchDevices\(\): Promise[^\n]*\n\s*return this\.core\.fetch\('\/other', 'get'\);/,
+          /mSearchDevices2\(\): Promise[^\n]*\n\s*return this\.core\.fetch\('\/other', 'get'\);/,
         );
         expect(files['src/sdk.ts']).toMatch(
-          /mSearchDevices2\(\): Promise[^\n]*\n\s*return this\.core\.fetch\('\/devices', 'M-SEARCH'\);/,
+          /mSearchDevices\(\): Promise[^\n]*\n\s*return this\.core\.fetch\('\/devices', 'M-SEARCH'\);/,
         );
       });
 

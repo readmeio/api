@@ -543,11 +543,12 @@ qs.search({q: 'a=b&c'})
           info: { title: 'custom', version: '1.0.0' },
           servers: [{ url: 'https://httpbin.org' }],
           paths: {
-            '/files': {
-              additionalOperations: { Purge: { responses: { 200: { description: 'OK' } } } },
-            },
+            // `/other` comes first, so it keeps `purgeFiles` and `Purge` gets the suffix.
             '/other': {
               get: { operationId: 'purgeFiles', responses: { 200: { description: 'OK' } } },
+            },
+            '/files': {
+              additionalOperations: { Purge: { responses: { 200: { description: 'OK' } } } },
             },
           },
         } as unknown as OpenAPIDocument;
@@ -662,8 +663,8 @@ qs.search({q: 'a=b&c'})
             api: { definition, identifier: 'custom', registryURI: '@custom/v1.0#17273l2glm9fq4l5' },
           })[0];
 
-        expect(snippet('GET', '/other')).toContain('custom.mSearchDevices()');
-        expect(snippet('M-SEARCH', '/devices')).toContain('custom.mSearchDevices2()');
+        expect(snippet('M-SEARCH', '/devices')).toContain('custom.mSearchDevices()');
+        expect(snippet('GET', '/other')).toContain('custom.mSearchDevices2()');
       });
 
       it('should generate a snippet for an additionalOperations method', () => {

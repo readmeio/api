@@ -70,7 +70,7 @@ describe('ts codegen utils', () => {
   });
 
   describe('#getOperationAccessors', () => {
-    it('should let an operation with its own `operationId` keep its name over a generated one', () => {
+    it('should give later operations with a name that is already taken a suffix', () => {
       const oas = Oas.init({
         openapi: '3.2.0',
         info: { title: 'custom', version: '1.0.0' },
@@ -82,9 +82,9 @@ describe('ts codegen utils', () => {
       } as unknown as OpenAPIDocument);
 
       expect(Object.fromEntries(getOperationAccessors(oas))).toStrictEqual({
-        'get /other': 'mSearchDevices',
-        'get /third': 'mSearchDevices2',
-        'M-SEARCH /devices': 'mSearchDevices3',
+        'M-SEARCH /devices': 'mSearchDevices',
+        'get /other': 'mSearchDevices2',
+        'get /third': 'mSearchDevices3',
       });
     });
   });
