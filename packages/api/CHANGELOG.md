@@ -1,5 +1,34 @@
 # api
 
+## 8.1.0
+
+### Minor Changes
+
+- b8ac53f: chore(deps): move OpenAPI tooling onto the `oas@40` line
+- 1806604: Support for OpenAPI 3.2 SDK generation.
+  
+  SDK method names are now unique. If two operations end up with the same method name, the first one in path order keeps it and later ones get a numeric suffix (`getPets2`). Previously the last one kept the name and the others were left out of the SDK, so regenerating an SDK for a definition with clashing names can point an existing method at a different operation.
+
+### Patch Changes
+
+- 7b2a063: chore(deps-dev): update development dependencies
+- e622781: chore(deps-dev): bump the minor-development-deps group with 8 updates
+- 4a307cc: chore(deps): bump commander from 14.0.3 to 15.1.0
+- 6f0c3df: chore(deps): bump fetch-har from 12.0.5 to 12.1.0
+- 2c6c095: chore(deps): bump ora from 9.4.1 to 10.0.0
+- fc6dd01: docs: fix typos in source comments and how-it-works docs
+- 5c15278: chore(deps-dev): bump the minor-production-deps group with 3 updates
+- 38c35cb: chore(deps-dev): bump type-fest from 5.10.0 to 6.0.3
+- Updated dependencies [7b2a063]
+- Updated dependencies [e622781]
+- Updated dependencies [b8ac53f]
+- Updated dependencies [fc6dd01]
+- Updated dependencies [1806604]
+- Updated dependencies [5c15278]
+- Updated dependencies [1c65de2]
+  - @readme/api-core@8.1.0
+  - httpsnippet-client-api@8.1.0
+
 ## 8.0.1
 
 ### Patch Changes

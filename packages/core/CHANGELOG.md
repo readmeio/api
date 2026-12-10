@@ -1,5 +1,21 @@
 # @readme/api-core
 
+## 8.1.0
+
+### Minor Changes
+
+- b8ac53f: chore(deps): move OpenAPI tooling onto the `oas@40` line
+- 1806604: Support for OpenAPI 3.2 SDK generation.
+  
+  SDK method names are now unique. If two operations end up with the same method name, the first one in path order keeps it and later ones get a numeric suffix (`getPets2`). Previously the last one kept the name and the others were left out of the SDK, so regenerating an SDK for a definition with clashing names can point an existing method at a different operation.
+
+### Patch Changes
+
+- 7b2a063: chore(deps-dev): update development dependencies
+- e622781: chore(deps-dev): bump the minor-development-deps group with 8 updates
+- fc6dd01: docs: fix typos in source comments and how-it-works docs
+- 5c15278: chore(deps-dev): bump the minor-production-deps group with 3 updates
+
 ## 8.0.0
 
 ### Major Changes
