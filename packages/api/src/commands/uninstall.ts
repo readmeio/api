@@ -52,7 +52,7 @@ cmd
 
     let spinner = ora({ text: `Uninstalling ${chalk.grey(identifier)}`, ...oraOptions() }).start();
 
-    // If we have a known package name for this then we can uninstall it from within cooresponding
+    // If we have a known package name for this then we can uninstall it from within corresponding
     // package manager.
     const pkgName = storage.getPackageName();
     if (pkgName) {

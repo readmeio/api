@@ -2,7 +2,6 @@
   "extends": "@tsconfig/node22/tsconfig.json",
   "compilerOptions": {
     "allowJs": true,
-    "baseUrl": "src/",
     "declaration": true,
     "declarationMap": true,
     "module": "NodeNext",
