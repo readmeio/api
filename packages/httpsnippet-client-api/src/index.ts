@@ -7,7 +7,7 @@ import { CodeBuilder } from '@readme/httpsnippet/helpers/code-builder';
 import camelCase from 'camelcase';
 import { parse as parseContentType } from 'content-type';
 import Oas from 'oas';
-import { findQuerystringParameter, matchesMimeType } from 'oas/utils';
+import { dereferenceRef, findQuerystringParameter, matchesMimeType } from 'oas/utils';
 import { isReservedOrBuiltinsLC } from 'reserved2';
 import stringifyObject from 'stringify-object';
 
@@ -32,10 +32,22 @@ function toAccessor(operationId: string): string {
 }
 
 /**
+ * The HTTP methods that an OpenAPI Path Item Object has fixed fields for.
+ */
+const FIXED_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
+
+/**
  * A key for an operation that `getOperationAccessors()` can be looked up by.
  */
 function operationKey(operation: Operation): string {
-  return `${operation.method.toLowerCase()} ${operation.path}`;
+  // `oas` reports a fixed method in whatever case it was asked for (`get` or `GET`), but custom
+  // OpenAPI 3.2 methods are case-sensitive (`COPY` and `Copy` are two operations), so those are
+  // kept as written.
+  const method = FIXED_METHODS.includes(operation.method.toLowerCase())
+    ? operation.method.toLowerCase()
+    : operation.method;
+
+  return `${method} ${operation.path}`;
 }
 
 /**
@@ -106,13 +118,30 @@ function parseJSONQueryValue(value: string): unknown {
 function decodeFormQuerystring(
   querystring: NonNullable<ReturnType<typeof findQuerystringParameter>>,
   queryObj: Record<string, string[] | string>,
+  definition: OpenAPIDocument,
 ): Record<string, unknown> {
-  // The API definition has been dereferenced by now, so there are no `$ref`s to follow.
-  const mediaType = querystring.parameter.content?.[querystring.contentType] as
+  // The definition we're given may not be dereferenced, so every schema is resolved as we go.
+  const mediaType = dereferenceRef(querystring.parameter.content?.[querystring.contentType], definition) as
     | { encoding?: Record<string, { contentType?: string; style?: string }>; schema?: SchemaObject }
     | undefined;
-  const properties = (mediaType?.schema?.properties || {}) as Record<string, SchemaObject>;
   const encoding = mediaType?.encoding || {};
+
+  // Properties can be declared at the top of the schema or within `allOf`, `anyOf` and `oneOf`.
+  const properties: Record<string, SchemaObject> = {};
+  const collect = (node: unknown) => {
+    const schema = dereferenceRef(node, definition) as SchemaObject | undefined;
+    if (!schema || typeof schema !== 'object') return;
+
+    Object.entries(schema.properties || {}).forEach(([name, property]) => {
+      properties[name] ??= dereferenceRef(property, definition) as SchemaObject;
+    });
+
+    [schema.allOf, schema.anyOf, schema.oneOf].forEach(branches => {
+      if (Array.isArray(branches)) branches.forEach(collect);
+    });
+  };
+
+  collect(mediaType?.schema);
 
   const decoded: Record<string, unknown> = {};
   Object.entries(queryObj).forEach(([name, value]) => {
@@ -129,11 +158,13 @@ function decodeFormQuerystring(
 
     const schema = properties[name];
     if (!schema) {
-      decoded[name] = value;
+      // A key that an open schema allows without declaring it, or one that isn't ours at all like
+      // an API key, is still percent-encoded.
+      decoded[name] = Array.isArray(value) ? value.map(decodeQueryValue) : decodeQueryValue(value);
       return;
     }
 
-    const items = schema.items && typeof schema.items === 'object' ? (schema.items as SchemaObject) : undefined;
+    const items = dereferenceRef(schema.items, definition) as SchemaObject | undefined;
     const isJSON =
       matchesMimeType.json(encoding[name]?.contentType || '') ||
       schema.type === 'object' ||
@@ -333,10 +364,15 @@ const client: Client<APIOptions> = {
 
     const querystring = findQuerystringParameter(apiDefinition, operation.getParameters());
 
-    // A non-form OpenAPI 3.2 `querystring` is the whole query string, so we rebuild it from the URL
-    // rather than trusting how it was split into `queryObj` and `rawQuery`: a value like `a=b&c`
-    // isn't three parameters. `in: query` parameters can't sit alongside it, so anything on the URL
-    // that isn't an API key belongs to it.
+    // A non-form OpenAPI 3.2 `querystring` is the whole query string, so a value like `a=b&c` isn't
+    // three parameters: we put it back together. `in: query` parameters can't sit alongside it, so
+    // anything that isn't an API key belongs to it.
+    //
+    // `@readme/httpsnippet` splits the query string before we see it, so `fullUrl` has the HAR's
+    // `queryString` entries and any named segments from the URL first, then the segments with no
+    // `=`. That means `?c&a=b` comes back as `a=b&c`, and a `+` in a named segment that was only on
+    // the URL comes back as a space. `@readme/oas-to-har` writes the value as one percent-encoded
+    // segment with no `=`, so its HARs come back exactly as they were.
     if (querystring && !querystring.form) {
       const search = source.fullUrl.split('#')[0].split('?').slice(1).join('?');
       const raw = search
@@ -356,7 +392,7 @@ const client: Client<APIOptions> = {
       }
     }
 
-    const query = querystring?.form ? decodeFormQuerystring(querystring, queryObj) : queryObj;
+    const query = querystring?.form ? decodeFormQuerystring(querystring, queryObj, apiDefinition) : queryObj;
     Object.keys(query).forEach(param => {
       if (authSources.query.includes(param)) {
         authData.push(buildAuthSnippet(sdkVariable, queryObj[param]));

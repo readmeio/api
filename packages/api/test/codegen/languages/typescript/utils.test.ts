@@ -84,7 +84,31 @@ describe('ts codegen utils', () => {
       expect(Object.fromEntries(getOperationAccessors(oas))).toStrictEqual({
         'get /other': 'mSearchDevices',
         'get /third': 'mSearchDevices2',
-        'm-search /devices': 'mSearchDevices3',
+        'M-SEARCH /devices': 'mSearchDevices3',
+      });
+    });
+  });
+
+  describe('#getOperationAccessors (custom method casing)', () => {
+    it('should tell apart custom methods that differ only in case', () => {
+      const oas = Oas.init({
+        openapi: '3.2.0',
+        info: { title: 'custom', version: '1.0.0' },
+        paths: {
+          '/files': {
+            get: { operationId: 'getFiles', responses: {} },
+            additionalOperations: {
+              COPY: { operationId: 'copyFile', responses: {} },
+              Copy: { operationId: 'copyFileLegacy', responses: {} },
+            },
+          },
+        },
+      } as unknown as OpenAPIDocument);
+
+      expect(Object.fromEntries(getOperationAccessors(oas))).toStrictEqual({
+        'get /files': 'getFiles',
+        'COPY /files': 'copyFile',
+        'Copy /files': 'copyFileLegacy',
       });
     });
   });

@@ -614,6 +614,38 @@ describe('#prepareParams', () => {
         });
       });
 
+      it('should not send a request body field as a form `querystring` key', async () => {
+        const spec = await querystringSpec({
+          post: {
+            parameters: [formQuerystring({ type: 'object', properties: { term: { type: 'string' } } })],
+            requestBody: {
+              content: {
+                'application/json': { schema: { type: 'object', properties: { name: { type: 'string' } } } },
+              },
+            },
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        // Half of these keys are `querystring` keys, so this is treated as metadata.
+        const params = await prepareParams(spec.operation('/search', 'post'), { term: 'x', name: 'y' });
+
+        expect(params.query).toStrictEqual({ term: 'x' });
+      });
+
+      it('should send a form `querystring` property named after an `Object.prototype` member', async () => {
+        const spec = await querystringSpec({
+          get: {
+            parameters: [formQuerystring({ type: 'object', properties: { constructor: { type: 'string' } } })],
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(prepareParams(spec.operation('/search', 'get'), { constructor: 'x' })).resolves.toStrictEqual({
+          query: { constructor: 'x' },
+        });
+      });
+
       it('should not treat an undeclared key as metadata when every composed branch is closed', async () => {
         const spec = await querystringSpec({
           get: {

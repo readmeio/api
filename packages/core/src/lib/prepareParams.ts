@@ -225,6 +225,8 @@ export default async function prepareParams(
   // `null`, and there's nothing in it for us to work with either way.
   const parametersAsJSONSchema = operation.getParametersAsJSONSchema();
   const jsonSchema = parametersAsJSONSchema?.length ? parametersAsJSONSchema : null;
+  // A key that the request body declares (and the `querystring` doesn't) belongs to the body.
+  const bodyKeys = getSchemaKeys(parametersAsJSONSchema?.find(js => js.type === 'body')?.schema);
 
   /**
    * It might be common for somebody to run `sdk.findPetsByStatus({ status: 'available' }, {})`, in
@@ -299,7 +301,6 @@ export default async function prepareParams(
       });
 
       // A key that the request body also declares can't tell us that this is metadata.
-      const bodyKeys = getSchemaKeys(jsonSchema.find(js => js.type === 'body')?.schema);
 
       const intersection = Object.keys(body as NonNullable<unknown>).filter(value => {
         if (Object.keys(digestedParameters).includes(value)) {
@@ -477,7 +478,7 @@ export default async function prepareParams(
       Object.keys(metadata).forEach(key => {
         // A property can share its name with the `querystring` parameter itself, so only keys for
         // other parameters are skipped.
-        if (key in digestedParameters && digestedParameters[key].in !== 'querystring') {
+        if (Object.hasOwn(digestedParameters, key) && digestedParameters[key].in !== 'querystring') {
           return;
         } else if (specialHeaders.includes(key.toLowerCase()) || headerParams.has(key.toLowerCase())) {
           // Headers match case-insensitively, so a header supplied in another casing is still a
@@ -485,10 +486,13 @@ export default async function prepareParams(
           return;
         }
 
-        // Undeclared keys are left for form data if this operation also has a form-urlencoded
-        // body, since we can't tell which of the two they were meant for.
-        if (!querystringKeys.declared.has(key) && operation.isFormUrlEncoded()) {
-          return;
+        if (!querystringKeys.declared.has(key)) {
+          // An undeclared key that the request body declares is a body field, and if the body is
+          // form-urlencoded we can't tell which of the two an undeclared key was meant for, so we
+          // leave it for form data.
+          if (bodyKeys.declared.has(key) || operation.isFormUrlEncoded()) {
+            return;
+          }
         }
 
         (params.query as NonNullable<typeof params.query>)[key] = metadata?.[key];

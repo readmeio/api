@@ -204,10 +204,22 @@ export function toAccessor(operationId: string): string {
 }
 
 /**
+ * The HTTP methods that an OpenAPI Path Item Object has fixed fields for.
+ */
+const FIXED_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
+
+/**
  * A key for an operation that `getOperationAccessors()` can be looked up by.
  */
 export function operationKey(operation: Operation): string {
-  return `${operation.method.toLowerCase()} ${operation.path}`;
+  // `oas` reports a fixed method in whatever case it was asked for (`get` or `GET`), but custom
+  // OpenAPI 3.2 methods are case-sensitive (`COPY` and `Copy` are two operations), so those are
+  // kept as written.
+  const method = FIXED_METHODS.includes(operation.method.toLowerCase())
+    ? operation.method.toLowerCase()
+    : operation.method;
+
+  return `${method} ${operation.path}`;
 }
 
 /**

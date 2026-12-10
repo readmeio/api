@@ -447,6 +447,129 @@ qs.search({q: 'a=b&c'})
   .catch(err => console.error(err));`);
       });
 
+      it('should rebuild a non-form querystring from the HAR in the order it was written', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'querystring', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/search': {
+              get: {
+                operationId: 'search',
+                parameters: [
+                  { name: 'q', in: 'querystring', content: { 'text/plain': { schema: { type: 'string' } } } },
+                ],
+                responses: { 200: { description: 'OK' } },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument;
+
+        const har = {
+          bodySize: 0,
+          cookies: [],
+          headers: [],
+          headersSize: 0,
+          httpVersion: 'HTTP/1.1',
+          method: 'GET',
+          queryString: [
+            { name: 'z', value: 'b+c' },
+            { name: 'a', value: '1' },
+          ],
+          url: 'https://httpbin.org/search?f',
+        };
+
+        const code = new HTTPSnippet(har as Request).convert('node', 'api', {
+          api: { definition, identifier: 'qs', registryURI: '@qs/v1.0#17273l2glm9fq4l5' },
+        })[0];
+
+        expect(code).toContain("qs.search({q: 'z=b+c&a=1&f'})");
+      });
+
+      it('should decode form querystring values when the schema is a `$ref` or composed', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'querystring', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          components: {
+            schemas: {
+              Search: {
+                allOf: [
+                  { type: 'object', properties: { term: { type: 'string' } } },
+                  { type: 'object', properties: { filter: { $ref: '#/components/schemas/Filter' } } },
+                ],
+              },
+              Filter: { type: 'object', properties: { a: { type: 'integer' } } },
+            },
+          },
+          paths: {
+            '/search': {
+              get: {
+                operationId: 'search',
+                parameters: [
+                  {
+                    name: 'search',
+                    in: 'querystring',
+                    content: {
+                      'application/x-www-form-urlencoded': { schema: { $ref: '#/components/schemas/Search' } },
+                    },
+                  },
+                ],
+                responses: { 200: { description: 'OK' } },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument;
+
+        const oas = Oas.init(structuredClone(definition));
+        const har = oasToHar(oas, oas.operation('/search', 'get'), {
+          query: { term: 'a b', filter: { a: 1 }, extra: 'x y' },
+        }).log.entries[0].request;
+
+        // The definition is passed as is, without being dereferenced.
+        const code = new HTTPSnippet(har as Request).convert('node', 'api', {
+          api: { definition, identifier: 'qs', registryURI: '@qs/v1.0#17273l2glm9fq4l5' },
+        })[0];
+
+        expect(code).toContain("term: 'a b'");
+        expect(code).toContain('filter: {a: 1}');
+        expect(code).toContain("extra: 'x y'");
+        expect(code).not.toContain('%');
+      });
+
+      it('should tell apart custom methods that differ only in case', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'custom', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/files': {
+              additionalOperations: {
+                COPY: { operationId: 'copyFile', responses: { 200: { description: 'OK' } } },
+                Copy: { operationId: 'copyFileLegacy', responses: { 200: { description: 'OK' } } },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument;
+
+        const snippet = (method: string) =>
+          new HTTPSnippet({
+            bodySize: 0,
+            cookies: [],
+            headers: [],
+            headersSize: 0,
+            httpVersion: 'HTTP/1.1',
+            method,
+            queryString: [],
+            url: 'https://httpbin.org/files',
+          } as Request).convert('node', 'api', {
+            api: { definition, identifier: 'custom', registryURI: '@custom/v1.0#17273l2glm9fq4l5' },
+          })[0];
+
+        expect(snippet('COPY')).toContain('custom.copyFile()');
+        expect(snippet('Copy')).toContain('custom.copyFileLegacy()');
+      });
+
       it('should give an operation a unique accessor when its name collides with another', () => {
         const definition = {
           openapi: '3.2.0',
