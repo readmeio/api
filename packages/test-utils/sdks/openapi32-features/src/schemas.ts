@@ -6,5 +6,6 @@ import GetFile from './schemas/GetFile.js';
 import LockFile from './schemas/LockFile.js';
 import QueryDocuments from './schemas/QueryDocuments.js';
 import SearchDocuments from './schemas/SearchDocuments.js';
+import StreamEvents from './schemas/StreamEvents.js';
 import UploadEvents from './schemas/UploadEvents.js';
-export { CopyFile, Document, Event, File, GetFile, LockFile, QueryDocuments, SearchDocuments, UploadEvents }
+export { CopyFile, Document, Event, File, GetFile, LockFile, QueryDocuments, SearchDocuments, StreamEvents, UploadEvents }

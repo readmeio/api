@@ -724,6 +724,36 @@ describe('#prepareParams', () => {
         });
       });
 
+      it('should only send defaults for an optional form `querystring` when it is being sent', async () => {
+        const schema = {
+          type: 'object',
+          required: ['limit'],
+          properties: { term: { type: 'string' }, limit: { type: 'integer', default: 10 } },
+        };
+
+        const optional = await querystringSpec({
+          get: { parameters: [formQuerystring(schema)], responses: { 200: { description: 'OK' } } },
+        });
+
+        await expect(prepareParams(optional.operation('/search', 'get'))).resolves.toStrictEqual({});
+
+        // `@readme/oas-to-har` fills in `limit` once the query string has a value to send.
+        await expect(prepareParams(optional.operation('/search', 'get'), { term: 'a' })).resolves.toStrictEqual({
+          query: { term: 'a' },
+        });
+
+        const required = await querystringSpec({
+          get: {
+            parameters: [{ ...formQuerystring(schema), required: true }],
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(prepareParams(required.operation('/search', 'get'))).resolves.toStrictEqual({
+          query: { limit: 10 },
+        });
+      });
+
       it('should not treat an undeclared key as metadata when every composed branch is closed', async () => {
         const spec = await querystringSpec({
           get: {

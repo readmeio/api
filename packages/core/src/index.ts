@@ -16,6 +16,13 @@ import { parseResponse, prepareAuth, prepareParams, prepareServer } from './lib/
  */
 const FIXED_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
 
+/**
+ * HTTP methods that `fetch` won't send.
+ *
+ * @see {@link https://fetch.spec.whatwg.org/#forbidden-method}
+ */
+const FORBIDDEN_METHODS = ['CONNECT', 'TRACE', 'TRACK'];
+
 export { FetchError };
 
 export default class APICore {
@@ -113,6 +120,13 @@ export default class APICore {
     body?: unknown,
     metadata?: Record<string, unknown>,
   ) {
+    // `fetch` refuses to send these, so the request could never go out.
+    if (FORBIDDEN_METHODS.includes(operation.method.toUpperCase())) {
+      throw new Error(
+        `Sorry, \`${operation.method}\` requests can't be made with \`fetch\`, so this operation isn't supported.`,
+      );
+    }
+
     return prepareParams(operation, body, metadata).then(params => {
       const data = { ...params };
 

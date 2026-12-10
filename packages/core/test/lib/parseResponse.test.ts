@@ -33,6 +33,23 @@ describe('#parseResponse', () => {
     expect(res).toBeInstanceOf(Response);
   });
 
+  it.each([
+    ['application/jsonl', '{"a":1}\n{"a":2}\n'],
+    ['application/x-ndjson; charset=utf-8', '{"a":1}\r\n{"a":2}'],
+    ['application/json-seq', '\u001e{"a":1}\n\u001e{"a":2}\n'],
+  ])('should parse a `%s` sequence into an array of its values', async (contentType, body) => {
+    const { data } = await parseResponse(new Response(body, { headers: { 'Content-Type': contentType } }));
+
+    expect(data).toStrictEqual([{ a: 1 }, { a: 2 }]);
+  });
+
+  it('should return a JSON sequence that has an invalid value as text', async () => {
+    const body = '{"a":1}\nnot json\n';
+    const { data } = await parseResponse(new Response(body, { headers: { 'Content-Type': 'application/jsonl' } }));
+
+    expect(data).toBe(body);
+  });
+
   it('should parse `application/vnd.api+json` as json', async () => {
     response.headers.set('Content-Type', 'application/vnd.api+json');
     const { data, status, headers, res } = await parseResponse(response);

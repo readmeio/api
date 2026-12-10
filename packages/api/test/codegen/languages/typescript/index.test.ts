@@ -320,6 +320,32 @@ describe('typescript', () => {
         );
       });
 
+      it('should type a server-sent events response as text', async () => {
+        const files = await generateOpenAPI32Sdk({
+          openapi: '3.2.0',
+          info: { title: 'events', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/events': {
+              get: {
+                operationId: 'getEvents',
+                responses: {
+                  200: {
+                    description: 'OK',
+                    content: {
+                      'text/event-stream': { itemSchema: { type: 'object', properties: { data: { type: 'string' } } } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument);
+
+        expect(files['src/schemas/GetEvents.ts']).toContain('"type": "string"');
+        expect(files['src/schemas/GetEvents.ts']).not.toContain('"data"');
+      });
+
       it('should generate a metadata parameter for an OpenAPI 3.2 querystring parameter', async () => {
         const files = await generateOpenAPI32Sdk(openapi32Features as OpenAPIDocument);
         const sdk = files['src/sdk.ts'];

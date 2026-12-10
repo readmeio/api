@@ -116,7 +116,7 @@ export default class SDK {
    * Stream events as JSON Lines
    *
    */
-  streamEvents(): Promise<FetchResponse<200, types.Event>> {
+  streamEvents(): Promise<FetchResponse<200, types.StreamEventsResponse200>> {
     return this.core.fetch('/anything/events', 'get');
   }
 

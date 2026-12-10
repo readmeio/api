@@ -69,8 +69,46 @@ interface OperationTypeHousing {
  * And because our TypeScript type name generator properly ignores `:`, this is safe to prepend to
  * all generated type names.
  */
+/**
+ * Media types for a sequence of JSON values, which `@readme/api-core` returns as an array.
+ *
+ * @note This regex also exists in `@readme/api-core`.
+ */
+const JSON_SEQUENCE_MEDIA_TYPE = /^application\/(jsonl|x-ndjson|json-seq)$|\+(jsonl|json-seq)$/i;
+
 const REF_PLACEHOLDER = '::convert::';
 const REF_PLACEHOLDER_REGEX = /"::convert::([a-zA-Z_$\\d]*)"/g;
+
+/**
+ * Whether a Media Type Object describes a sequence (an `itemSchema` and no `schema`).
+ */
+function isSequential(mediaType: unknown): boolean {
+  return !!mediaType && typeof mediaType === 'object' && 'itemSchema' in mediaType && !('schema' in mediaType);
+}
+
+/**
+ * OpenAPI 3.2 sequential media types describe each item of a streamed response with `itemSchema`,
+ * and `oas` gives us that item schema as though it were the whole response. `@readme/api-core`
+ * returns a JSON sequence as an array of its items, and anything else (like server-sent events) as
+ * the text it received, so we type the response the same way.
+ *
+ * @see {@link https://spec.openapis.org/oas/v3.2.0.html#sequential-media-types}
+ */
+function describeSequentialResponse(operation: Operation, status: string, schema: SchemaObject): SchemaObject {
+  const response = operation.getResponseByStatusCode(status);
+  const mediaTypes = Object.entries((response && 'content' in response && response.content) || {});
+  // A response that also offers a regular media type is typed from that one, so leave it be.
+  if (!mediaTypes.length || !mediaTypes.every(([, mediaType]) => isSequential(mediaType))) {
+    return schema;
+  }
+
+  const { $schema, ...item } = schema as SchemaObject & { $schema?: string };
+  if (mediaTypes.every(([contentType]) => JSON_SEQUENCE_MEDIA_TYPE.test(contentType))) {
+    return { ...($schema ? { $schema } : {}), type: 'array', items: item } as SchemaObject;
+  }
+
+  return { ...($schema ? { $schema } : {}), type: 'string' } as SchemaObject;
+}
 
 function handleExecSuccess(res: ExecaReturnValue<string>, opts: InstallerOptions = {}) {
   if (opts.dryRun) {
@@ -1164,7 +1202,7 @@ Generated at ${createdAt}
           return false;
         }
 
-        const currSchema = wrapped.schema;
+        const currSchema = describeSequentialResponse(operation, status, wrapped.schema);
         this.replaceSchemaReferences(currSchema);
 
         return {

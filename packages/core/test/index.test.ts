@@ -435,6 +435,21 @@ describe('APICore', () => {
       });
     });
 
+    it('should reject a method that `fetch` refuses to send', async () => {
+      const api = new APICore({
+        openapi: '3.2.0',
+        info: { title: 'custom methods', version: '1.0.0' },
+        servers: [{ url: 'https://httpbin.org' }],
+        paths: {
+          '/tunnel': { additionalOperations: { CONNECT: { responses: { 200: { description: 'OK' } } } } },
+        },
+      } as unknown as OpenAPIDocument);
+
+      await expect(api.fetch('/tunnel', 'CONNECT' as OperationMethod)).rejects.toThrow(
+        "Sorry, `CONNECT` requests can't be made with `fetch`, so this operation isn't supported.",
+      );
+    });
+
     it('should build a HAR with a custom method in the case the API definition writes it', () => {
       const api = new APICore({
         openapi: '3.2.0',

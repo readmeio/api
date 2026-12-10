@@ -273,6 +273,13 @@ export default async function prepareParams(
 
   const params: DataForHARWithFiles = getJSONSchemaDefaults(jsonSchema);
 
+  // The `required` list of a form `querystring`'s schema only applies once the query string is
+  // being sent, so an optional one shouldn't be sent just to carry its defaults.
+  // `@readme/oas-to-har` fills them in itself when the caller supplies any of its values.
+  if (querystring?.form && !querystring.parameter.required) {
+    delete params.query;
+  }
+
   // If a body argument was supplied we need to do a bit of work to see if it's actually a body
   // argument or metadata because the library lets you supply either a body, metadata, or body with
   // metadata.

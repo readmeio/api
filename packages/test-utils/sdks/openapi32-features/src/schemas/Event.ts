@@ -26,7 +26,6 @@ const Event = {
     }
   },
   "title": "Event",
-  "x-readme-ref-name": "Event",
-  "$schema": "https://json-schema.org/draft/2020-12/schema#"
+  "x-readme-ref-name": "Event"
 } as const;
 export default Event
