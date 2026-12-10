@@ -7,14 +7,10 @@ import type { OpenAPIDocument, OperationMethod } from 'oas/types';
 import oasToHar from '@readme/oas-to-har';
 import fetchHar from 'fetch-har';
 import Oas from 'oas';
+import { dereferenceRef } from 'oas/utils';
 
 import FetchError from './errors/fetchError.js';
 import { parseResponse, prepareAuth, prepareParams, prepareServer } from './lib/index.js';
-
-/**
- * The HTTP methods that an OpenAPI Path Item Object has fixed fields for.
- */
-const FIXED_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
 
 /**
  * HTTP methods that `fetch` won't send.
@@ -108,11 +104,23 @@ export default class APICore {
     // and has to be sent exactly as the API definition writes it (`Copy` and `COPY` can be two
     // different operations).
     const request = har.log?.entries?.[0]?.request;
-    if (request && !FIXED_METHODS.includes(operation.method.toLowerCase())) {
+    if (request && this.isCustomMethod(operation)) {
       request.method = operation.method;
     }
 
     return har;
+  }
+
+  /**
+   * Whether an operation is a custom OpenAPI 3.2 method from its path's `additionalOperations`,
+   * rather than one of the fixed `get`, `post`, etc. fields.
+   */
+  private isCustomMethod(operation: Operation) {
+    const pathItem = dereferenceRef(this.spec.api.paths?.[operation.path], this.spec.api) as
+      | { additionalOperations?: Record<string, unknown> }
+      | undefined;
+
+    return !!pathItem?.additionalOperations && Object.hasOwn(pathItem.additionalOperations, operation.method);
   }
 
   async fetchOperation<HTTPStatus extends number = number>(
@@ -155,7 +163,7 @@ export default class APICore {
       // object, at least the spec, our partial is fine.
       return fetchHar(har as unknown as Har, { files: data.files || {}, init, userAgent: this.userAgent })
         .then(async (res: Response) => {
-          const parsed = await parseResponse<HTTPStatus>(res);
+          const parsed = await parseResponse<HTTPStatus>(res, operation);
 
           if (res.status >= 400 && res.status <= 599) {
             throw new FetchError<typeof parsed.status, typeof parsed.data>(

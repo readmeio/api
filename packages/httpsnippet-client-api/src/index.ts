@@ -37,22 +37,12 @@ function toAccessor(operationId: string): string {
 }
 
 /**
- * The HTTP methods that an OpenAPI Path Item Object has fixed fields for.
- */
-const FIXED_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
-
-/**
  * A key for an operation that `getOperationAccessors()` can be looked up by.
  */
 function operationKey(operation: Operation): string {
-  // `oas` reports a fixed method in whatever case it was asked for (`get` or `GET`), but custom
-  // OpenAPI 3.2 methods are case-sensitive (`COPY` and `Copy` are two operations), so those are
-  // kept as written.
-  const method = FIXED_METHODS.includes(operation.method.toLowerCase())
-    ? operation.method.toLowerCase()
-    : operation.method;
-
-  return `${method} ${operation.path}`;
+  // Custom methods are case-sensitive (`COPY` and `Copy` are different operations), so this is the
+  // method exactly as the API definition writes it, which is how `oas.getPaths()` reports it.
+  return `${operation.method} ${operation.path}`;
 }
 
 /**
@@ -360,14 +350,13 @@ const client: Client<APIOptions> = {
     }
 
     const operationSlugs = foundOperation.url.slugs;
-    // `@readme/oas-to-har` uppercases every method, but custom OpenAPI 3.2 methods are
-    // case-sensitive, so we look for the method as the definition writes it: an exact match first,
-    // then one that differs only in case.
-    const pathOperations = oas.getPaths()[foundOperation.url.nonNormalizedPath] || {};
+    // HARs carry an uppercased method (`GET` for the fixed `get` field), and `@readme/oas-to-har`
+    // uppercases custom OpenAPI 3.2 methods too, but custom methods are case-sensitive. We look for
+    // the method as the definition writes it: an exact match first, then one that differs only in
+    // case.
+    const pathMethods = Object.keys(oas.getPaths()[foundOperation.url.nonNormalizedPath] || {});
     const definedMethod =
-      Object.keys(pathOperations).find(m => m === method) ??
-      Object.keys(pathOperations).find(m => m.toLowerCase() === method.toLowerCase()) ??
-      method;
+      pathMethods.find(m => m === method) ?? pathMethods.find(m => m.toLowerCase() === method.toLowerCase()) ?? method;
     const operation = oas.operation(foundOperation.url.nonNormalizedPath, definedMethod as OperationMethod);
     const operationPathParameters = operation.getParameters().filter(param => param.in === 'path');
     const path = operation.path;

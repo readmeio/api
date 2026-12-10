@@ -80,6 +80,13 @@ const REF_PLACEHOLDER = '::convert::';
 const REF_PLACEHOLDER_REGEX = /"::convert::([a-zA-Z_$\\d]*)"/g;
 
 /**
+ * Whether a response's media type (parameters and all) is a sequence of JSON values.
+ */
+function isJSONSequence([contentType]: [string, unknown]): boolean {
+  return JSON_SEQUENCE_MEDIA_TYPE.test(contentType.split(';')[0].trim());
+}
+
+/**
  * Whether a Media Type Object describes a sequence (an `itemSchema` and no `schema`).
  */
 function isSequential(mediaType: unknown): boolean {
@@ -103,11 +110,15 @@ function describeSequentialResponse(operation: Operation, status: string, schema
   }
 
   const { $schema, ...item } = schema as SchemaObject & { $schema?: string };
-  if (mediaTypes.every(([contentType]) => JSON_SEQUENCE_MEDIA_TYPE.test(contentType))) {
-    return { ...($schema ? { $schema } : {}), type: 'array', items: item } as SchemaObject;
+  const root = $schema ? { $schema } : {};
+  if (mediaTypes.every(isJSONSequence)) {
+    return { ...root, type: 'array', items: item } as SchemaObject;
+  } else if (mediaTypes.some(isJSONSequence)) {
+    // The server can answer with either, so the response is whichever it picked.
+    return { ...root, anyOf: [{ type: 'array', items: item }, { type: 'string' }] } as SchemaObject;
   }
 
-  return { ...($schema ? { $schema } : {}), type: 'string' } as SchemaObject;
+  return { ...root, type: 'string' } as SchemaObject;
 }
 
 function handleExecSuccess(res: ExecaReturnValue<string>, opts: InstallerOptions = {}) {

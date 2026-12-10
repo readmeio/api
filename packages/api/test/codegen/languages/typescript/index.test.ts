@@ -320,6 +320,41 @@ describe('typescript', () => {
         );
       });
 
+      it('should type a JSON sequence with media type parameters as an array, and one mixed with events as either', async () => {
+        const event = { type: 'object', properties: { a: { type: 'integer' } } };
+        const files = await generateOpenAPI32Sdk({
+          openapi: '3.2.0',
+          info: { title: 'events', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/lines': {
+              get: {
+                operationId: 'getLines',
+                responses: {
+                  200: { description: 'OK', content: { 'application/jsonl; charset=utf-8': { itemSchema: event } } },
+                },
+              },
+            },
+            '/either': {
+              get: {
+                operationId: 'getEither',
+                responses: {
+                  200: {
+                    description: 'OK',
+                    content: { 'application/jsonl': { itemSchema: event }, 'text/event-stream': { itemSchema: event } },
+                  },
+                },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument);
+
+        expect(files['src/schemas/GetLines.ts']).toContain('"type": "array"');
+        expect(files['src/schemas/GetEither.ts']).toContain('"anyOf"');
+        expect(files['src/schemas/GetEither.ts']).toContain('"type": "array"');
+        expect(files['src/schemas/GetEither.ts']).toContain('"type": "string"');
+      });
+
       it('should type a server-sent events response as text', async () => {
         const files = await generateOpenAPI32Sdk({
           openapi: '3.2.0',
