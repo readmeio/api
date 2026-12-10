@@ -224,6 +224,10 @@ export function getOperationAccessors(oas: Oas): Map<string, string> {
   const accessors = new Map<string, string>();
   const taken = new Set<string>();
 
+  // This is every operation, ordered so the ones with an `operationId` of their own come first.
+  // When two names collide the later one gets the suffix, and we'd rather that be a name we
+  // generated from the method and path than one somebody chose. Path order is kept within each
+  // group.
   [...operations.filter(op => op.hasOperationId()), ...operations.filter(op => !op.hasOperationId())].forEach(
     operation => {
       const base = toAccessor(operation.getOperationId({ camelCase: true }));
