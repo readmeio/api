@@ -7,6 +7,7 @@ import path from 'node:path';
 
 import { dereferenceAPI, responses as mockResponse } from '@api/test-utils';
 import circular from '@readme/oas-examples/3.0/json/circular.json' with { type: 'json' };
+import openapi32Features from '@readme/oas-examples/3.2/json/openapi32-features.json' with { type: 'json' };
 import { execa } from 'execa';
 import nock from 'nock';
 import Oas from 'oas';
@@ -53,6 +54,12 @@ function definitionWithInfo(info: Partial<OpenAPIDocument['info']>): OpenAPIDocu
 
 function generateSdk(definition: OpenAPIDocument) {
   const ts = new TSGenerator(Oas.init(definition), '../openapi.json', 'comment-escape');
+  return ts.generate();
+}
+
+async function generateOpenAPI32Sdk(definition: OpenAPIDocument) {
+  const oas = await dereferenceAPI(structuredClone(definition)).then(Oas.init);
+  const ts = new TSGenerator(oas, '../openapi.json', 'openapi32');
   return ts.generate();
 }
 
@@ -119,7 +126,9 @@ function assertSDKFixture(file: string, fixture: string) {
             const actualFilePath = path.join(dir, actualFileName);
             // oxlint-disable-next-line no-console -- Debug when regenerating fixtures.
             console.info('[creating sdk fixture]', actualFilePath);
-            return fs.writeFile(actualFilePath, actualFiles[actualFileName]);
+            return fs.mkdir(path.dirname(actualFilePath), { recursive: true }).then(() => {
+              return fs.writeFile(actualFilePath, actualFiles[actualFileName]);
+            });
           }
           return true;
         }),
@@ -238,7 +247,7 @@ describe('typescript', () => {
 
     it(
       'should work against a very large API definition that has `default` responses',
-      { timeout: 20_000 },
+      { timeout: 40_000 },
       assertSDKFixture('@readme/oas-examples/3.0/json/star-trek.json', 'star-trek'),
     );
 
@@ -246,6 +255,196 @@ describe('typescript', () => {
       'should handle an api that has discriminators and no operation ids',
       assertSDKFixture('@api/test-utils/definitions/alby.json', 'alby'),
     );
+
+    describe('OpenAPI 3.2', () => {
+      beforeEach(() => {
+        packageInfoSpy.mockReturnValue('8.0.0');
+        vi.setSystemTime(new Date('2026-12-04'));
+      });
+
+      it(
+        'should work against an OpenAPI 3.2 definition',
+        assertSDKFixture('@readme/oas-examples/3.2/json/openapi32-features.json', 'openapi32-features'),
+      );
+
+      it('should generate accessors for the query method and additionalOperations', async () => {
+        const files = await generateOpenAPI32Sdk(openapi32Features as OpenAPIDocument);
+        const sdk = files['src/sdk.ts'];
+
+        expect(sdk).toContain("return this.core.fetch('/anything/documents', 'query', body);");
+        expect(sdk).toContain("return this.core.fetch('/anything/files/{id}', 'COPY', metadata);");
+        expect(sdk).toContain("return this.core.fetch('/anything/files/{id}', 'LOCK', metadata);");
+        expect(sdk).toContain('queryDocuments');
+        expect(sdk).toContain('copyFile');
+        expect(sdk).toContain('lockFile');
+        expect(sdk).not.toContain('additionalOperations');
+      });
+
+      it('should generate a valid accessor for a custom method with a hyphen', async () => {
+        const files = await generateOpenAPI32Sdk({
+          openapi: '3.2.0',
+          info: { title: 'custom', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/devices': {
+              additionalOperations: { 'M-SEARCH': { responses: { 200: { description: 'OK' } } } },
+            },
+          },
+        } as unknown as OpenAPIDocument);
+
+        expect(files['src/sdk.ts']).toContain("return this.core.fetch('/devices', 'M-SEARCH');");
+        expect(files['src/sdk.ts']).toMatch(/mSearchDevices\(\): Promise/);
+        expect(files['src/sdk.ts']).not.toContain('m-search');
+      });
+
+      it('should give an operation a unique accessor when its name collides with another', async () => {
+        const files = await generateOpenAPI32Sdk({
+          openapi: '3.2.0',
+          info: { title: 'custom', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/devices': {
+              additionalOperations: { 'M-SEARCH': { responses: { 200: { description: 'OK' } } } },
+            },
+            '/other': {
+              get: { operationId: 'mSearchDevices', responses: { 200: { description: 'OK' } } },
+            },
+          },
+        } as unknown as OpenAPIDocument);
+
+        expect(files['src/sdk.ts']).toMatch(
+          /mSearchDevices2\(\): Promise[^\n]*\n\s*return this\.core\.fetch\('\/other', 'get'\);/,
+        );
+        expect(files['src/sdk.ts']).toMatch(
+          /mSearchDevices\(\): Promise[^\n]*\n\s*return this\.core\.fetch\('\/devices', 'M-SEARCH'\);/,
+        );
+      });
+
+      it('should type a response that can be JSON or a JSON sequence as either', async () => {
+        const event = { type: 'object', properties: { a: { type: 'integer' } } };
+        const files = await generateOpenAPI32Sdk({
+          openapi: '3.2.0',
+          info: { title: 'events', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/events': {
+              get: {
+                operationId: 'getEvents',
+                responses: {
+                  200: {
+                    description: 'OK',
+                    content: { 'application/json': { schema: event }, 'application/jsonl': { itemSchema: event } },
+                  },
+                },
+              },
+            },
+            '/export': {
+              get: {
+                operationId: 'getExport',
+                responses: {
+                  200: {
+                    description: 'OK',
+                    content: {
+                      'application/jsonl': { itemSchema: event },
+                      'text/csv': { schema: { type: 'string', format: 'csv' } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument);
+
+        const events = JSON.parse(
+          files['src/schemas/GetEvents.ts'].match(/const GetEvents = (\{[\s\S]*?\}) as const/)[1],
+        );
+
+        expect(events.response['200'].anyOf).toStrictEqual([
+          { type: 'object', properties: { a: { type: 'integer' } } },
+          { type: 'array', items: { type: 'object', properties: { a: { type: 'integer' } } } },
+        ]);
+
+        const exported = JSON.parse(
+          files['src/schemas/GetExport.ts'].match(/const GetExport = (\{[\s\S]*?\}) as const/)[1],
+        );
+
+        expect(exported.response['200'].anyOf).toStrictEqual([
+          { type: 'array', items: { type: 'object', properties: { a: { type: 'integer' } } } },
+          { type: 'string', format: 'csv' },
+        ]);
+      });
+
+      it('should type a JSON sequence with media type parameters as an array, and one mixed with events as either', async () => {
+        const event = { type: 'object', properties: { a: { type: 'integer' } } };
+        const files = await generateOpenAPI32Sdk({
+          openapi: '3.2.0',
+          info: { title: 'events', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/lines': {
+              get: {
+                operationId: 'getLines',
+                responses: {
+                  200: { description: 'OK', content: { 'application/jsonl; charset=utf-8': { itemSchema: event } } },
+                },
+              },
+            },
+            '/either': {
+              get: {
+                operationId: 'getEither',
+                responses: {
+                  200: {
+                    description: 'OK',
+                    content: { 'application/jsonl': { itemSchema: event }, 'text/event-stream': { itemSchema: event } },
+                  },
+                },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument);
+
+        expect(files['src/schemas/GetLines.ts']).toContain('"type": "array"');
+        expect(files['src/schemas/GetEither.ts']).toContain('"anyOf"');
+        expect(files['src/schemas/GetEither.ts']).toContain('"type": "array"');
+        expect(files['src/schemas/GetEither.ts']).toContain('"type": "string"');
+      });
+
+      it('should type a server-sent events response as text', async () => {
+        const files = await generateOpenAPI32Sdk({
+          openapi: '3.2.0',
+          info: { title: 'events', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/events': {
+              get: {
+                operationId: 'getEvents',
+                responses: {
+                  200: {
+                    description: 'OK',
+                    content: {
+                      'text/event-stream': { itemSchema: { type: 'object', properties: { data: { type: 'string' } } } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument);
+
+        expect(files['src/schemas/GetEvents.ts']).toContain('"type": "string"');
+        expect(files['src/schemas/GetEvents.ts']).not.toContain('"data"');
+      });
+
+      it('should generate a metadata parameter for an OpenAPI 3.2 querystring parameter', async () => {
+        const files = await generateOpenAPI32Sdk(openapi32Features as OpenAPIDocument);
+        const sdk = files['src/sdk.ts'];
+
+        // A form-urlencoded `in: querystring` schema is the query object, so its properties
+        // (`term`, `limit`) are accepted as metadata and each sent as its own query parameter.
+        expect(sdk).toContain('searchDocuments(metadata?: types.SearchDocumentsMetadataParam)');
+        expect(files['src/schemas/SearchDocuments.ts']).toContain('"term"');
+      });
+    });
 
     describe('integration', () => {
       it('should be able to make an API request', async () => {

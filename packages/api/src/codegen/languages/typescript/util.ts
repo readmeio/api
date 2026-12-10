@@ -1,3 +1,6 @@
+import type Oas from 'oas';
+import type { Operation } from 'oas/operation';
+
 import { camelCase, deburr, startCase } from 'lodash-es';
 
 /**
@@ -186,4 +189,58 @@ export function generateTypeName(...parts: string[]) {
   }
 
   return toSafeString(str);
+}
+
+/**
+ * Turn an operation ID into a valid JS method name. `oas` camel-cases the path of a generated ID
+ * but prefixes the raw HTTP method, so an OpenAPI 3.2 custom method like `M-SEARCH` comes back as
+ * `m-searchDevices`. This camel-cases across any character that can't be in an identifier.
+ *
+ * @note This function also exists in `httpsnippet-client-api`.
+ */
+export function toAccessor(operationId: string): string {
+  const accessor = operationId.replace(/[^\w$]+(.)?/g, (_, char?: string) => (char ? char.toUpperCase() : ''));
+  if (!accessor) {
+    // An ID made of nothing but symbols, like a custom `*` method on `/`, leaves nothing to use.
+    return 'operation';
+  }
+
+  return /^\d/.test(accessor) ? `_${accessor}` : accessor;
+}
+
+/**
+ * A key for an operation that `getOperationAccessors()` can be looked up by.
+ */
+export function operationKey(operation: Operation): string {
+  // Custom methods are case-sensitive (`COPY` and `Copy` are different operations), so this is the
+  // method exactly as the API definition writes it, which is how `oas.getPaths()` reports it.
+  return `${operation.method} ${operation.path}`;
+}
+
+/**
+ * Assign every operation in an API definition the method name it gets in a generated SDK.
+ *
+ * Two operations can end up with the same name once their IDs are made into valid identifiers
+ * (`m-searchDevices` and `mSearchDevices`). Names are handed out in path order, and a later
+ * operation whose name is already taken gets a numeric suffix.
+ *
+ * @note This function also exists in `httpsnippet-client-api`.
+ */
+export function getOperationAccessors(oas: Oas): Map<string, string> {
+  const operations = Object.values(oas.getPaths()).flatMap(ops => Object.values(ops));
+  const accessors = new Map<string, string>();
+  const taken = new Set<string>();
+
+  operations.forEach(operation => {
+    const base = toAccessor(operation.getOperationId({ camelCase: true }));
+    let accessor = base;
+    for (let i = 2; taken.has(accessor); i += 1) {
+      accessor = `${base}${i}`;
+    }
+
+    taken.add(accessor);
+    accessors.set(operationKey(operation), accessor);
+  });
+
+  return accessors;
 }

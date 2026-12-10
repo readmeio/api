@@ -33,16 +33,17 @@
     "test": "echo 'Please run tests from the root!' && exit 1"
   },
   "dependencies": {
-    "@readme/httpsnippet": "^11.0.0",
+    "@readme/httpsnippet": "^11.6.0",
     "content-type": "^3.1.1",
-    "oas": "^40.0.0",
+    "oas": "^40.2.0",
     "reserved2": "^0.1.12"
   },
   "devDependencies": {
     "@readme/oas-examples": "^9.0.0",
+    "@readme/oas-to-har": "^40.1.0",
     "@types/stringify-object": "^4.0.5",
     "camelcase": "^10.0.0",
-    "jest-expect-openapi": "^11.0.0",
+    "jest-expect-openapi": "^12.0.0",
     "stringify-object": "^7.0.0",
     "tsup": "^9.0.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",

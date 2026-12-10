@@ -1,9 +1,14 @@
+import type { OpenAPIDocument } from 'oas/types';
+
+import Oas from 'oas';
 import { describe, expect, it } from 'vitest';
 
 import {
   docblockEscape,
   generateTypeName,
+  getOperationAccessors,
   jsonPointerToPath,
+  toAccessor,
   wordWrap,
 } from '../../../../src/codegen/languages/typescript/util.js';
 
@@ -45,6 +50,85 @@ describe('ts codegen utils', () => {
       expect(generateTypeName('delete')).toBe('$Delete');
       expect(generateTypeName('let')).toBe('$Let');
       expect(generateTypeName('new')).toBe('$New');
+    });
+  });
+
+  describe('#toAccessor', () => {
+    it('should leave a valid accessor alone', () => {
+      expect(toAccessor('getPetById')).toBe('getPetById');
+      expect(toAccessor('get_pet$')).toBe('get_pet$');
+    });
+
+    it('should camel-case across characters that cannot be in an identifier', () => {
+      expect(toAccessor('m-searchDevices')).toBe('mSearchDevices');
+      expect(toAccessor('x.y--z')).toBe('xYZ');
+    });
+
+    it('should prefix an accessor that starts with a number', () => {
+      expect(toAccessor('2fa-check')).toBe('_2faCheck');
+    });
+
+    it('should fall back to `operation` when nothing usable is left', () => {
+      expect(toAccessor('*')).toBe('operation');
+    });
+  });
+
+  describe('#getOperationAccessors', () => {
+    it('should give later operations with a name that is already taken a suffix', () => {
+      const oas = Oas.init({
+        openapi: '3.2.0',
+        info: { title: 'custom', version: '1.0.0' },
+        paths: {
+          '/devices': { additionalOperations: { 'M-SEARCH': { responses: {} } } },
+          '/other': { get: { operationId: 'mSearchDevices', responses: {} } },
+          '/third': { get: { operationId: 'm-search-devices', responses: {} } },
+        },
+      } as unknown as OpenAPIDocument);
+
+      expect(Object.fromEntries(getOperationAccessors(oas))).toStrictEqual({
+        'M-SEARCH /devices': 'mSearchDevices',
+        'get /other': 'mSearchDevices2',
+        'get /third': 'mSearchDevices3',
+      });
+    });
+  });
+
+  describe('#getOperationAccessors (symbol-only methods)', () => {
+    it('should give custom methods with no usable characters a valid name', () => {
+      const oas = Oas.init({
+        openapi: '3.2.0',
+        info: { title: 'custom', version: '1.0.0' },
+        paths: { '/': { additionalOperations: { '*': { responses: {} }, '!': { responses: {} } } } },
+      } as unknown as OpenAPIDocument);
+
+      expect(Object.fromEntries(getOperationAccessors(oas))).toStrictEqual({
+        '* /': 'operation',
+        '! /': 'operation2',
+      });
+    });
+  });
+
+  describe('#getOperationAccessors (custom method casing)', () => {
+    it('should tell apart custom methods that differ only in case', () => {
+      const oas = Oas.init({
+        openapi: '3.2.0',
+        info: { title: 'custom', version: '1.0.0' },
+        paths: {
+          '/files': {
+            get: { operationId: 'getFiles', responses: {} },
+            additionalOperations: {
+              COPY: { operationId: 'copyFile', responses: {} },
+              Copy: { operationId: 'copyFileLegacy', responses: {} },
+            },
+          },
+        },
+      } as unknown as OpenAPIDocument);
+
+      expect(Object.fromEntries(getOperationAccessors(oas))).toStrictEqual({
+        'get /files': 'getFiles',
+        'COPY /files': 'copyFile',
+        'Copy /files': 'copyFileLegacy',
+      });
     });
   });
 

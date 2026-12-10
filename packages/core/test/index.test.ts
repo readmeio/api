@@ -1,3 +1,5 @@
+import type { OpenAPIDocument, OperationMethod } from 'oas/types';
+
 import assert from 'node:assert';
 
 import { responses as mockResponse } from '@api/test-utils';
@@ -9,9 +11,10 @@ import securitySpec from '@readme/oas-examples/3.0/json/security.json' with { ty
 import serverVariablesSpec from '@readme/oas-examples/3.0/json/server-variables.json' with { type: 'json' };
 import usptoSpec from '@readme/oas-examples/3.0/json/uspto.json' with { type: 'json' };
 import parametersStyleSpec from '@readme/oas-examples/3.1/json/parameters-style.json' with { type: 'json' };
+import openapi32Features from '@readme/oas-examples/3.2/json/openapi32-features.json' with { type: 'json' };
 import datauri from 'datauri';
 import nock from 'nock';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import FetchError from '../src/errors/fetchError.js';
 import APICore, { FetchError as FetchErrorFromCore } from '../src/index.js';
@@ -382,6 +385,125 @@ describe('APICore', () => {
           expect(status).toBe(204);
         });
       });
+    });
+  });
+
+  describe('OpenAPI 3.2', () => {
+    let features: APICore;
+
+    beforeEach(() => {
+      features = new APICore(openapi32Features);
+    });
+
+    it('should send a QUERY request for the query method', async () => {
+      const body = { filter: 'quarterly' };
+      nock('https://httpbin.org')
+        .intercept('/anything/documents', 'QUERY')
+        .reply(async (request: Request) => {
+          return [200, { method: request.method, body: await request.json() }];
+        });
+
+      await features.fetch('/anything/documents', 'query', body).then(({ data, status }) => {
+        expect(status).toBe(200);
+        expect(data).toStrictEqual({ method: 'QUERY', body });
+      });
+    });
+
+    it('should send custom methods declared in additionalOperations', async () => {
+      nock('https://httpbin.org')
+        .intercept('/anything/files/file_1', 'COPY')
+        .reply((request: Request) => {
+          return [201, { method: request.method, destination: request.headers.get('destination') }];
+        });
+
+      nock('https://httpbin.org')
+        .intercept('/anything/files/file_1', 'LOCK')
+        .reply((request: Request) => {
+          return [200, { method: request.method }];
+        });
+
+      await features
+        .fetch('/anything/files/{id}', 'COPY', undefined, { id: 'file_1', Destination: '/archive/file_1' })
+        .then(({ data, status }) => {
+          expect(status).toBe(201);
+          expect(data).toStrictEqual({ method: 'COPY', destination: '/archive/file_1' });
+        });
+
+      await features.fetch('/anything/files/{id}', 'LOCK', undefined, { id: 'file_1' }).then(({ data, status }) => {
+        expect(status).toBe(200);
+        expect(data).toStrictEqual({ method: 'LOCK' });
+      });
+    });
+
+    it('should reject a method that `fetch` refuses to send', async () => {
+      const api = new APICore({
+        openapi: '3.2.0',
+        info: { title: 'custom methods', version: '1.0.0' },
+        servers: [{ url: 'https://httpbin.org' }],
+        paths: {
+          '/tunnel': { additionalOperations: { CONNECT: { responses: { 200: { description: 'OK' } } } } },
+        },
+      } as unknown as OpenAPIDocument);
+
+      await expect(api.fetch('/tunnel', 'CONNECT' as OperationMethod)).rejects.toThrow(
+        "Sorry, `CONNECT` requests can't be made with `fetch`, so this operation isn't supported.",
+      );
+    });
+
+    it('should build a HAR with a custom method in the case the API definition writes it', () => {
+      const api = new APICore({
+        openapi: '3.2.0',
+        info: { title: 'custom methods', version: '1.0.0' },
+        servers: [{ url: 'https://httpbin.org' }],
+        paths: {
+          '/files': {
+            get: { responses: { 200: { description: 'OK' } } },
+            additionalOperations: { Copy: { responses: { 200: { description: 'OK' } } } },
+          },
+        },
+      } as unknown as OpenAPIDocument);
+      const { spec } = api;
+
+      expect(
+        api.getHARForRequest(spec.operation('/files', 'Copy' as OperationMethod), {}, {}).log.entries[0].request.method,
+      ).toBe('Copy');
+      expect(api.getHARForRequest(spec.operation('/files', 'get'), {}, {}).log.entries[0].request.method).toBe('GET');
+    });
+
+    it('should send a custom method in the case the API definition writes it', async () => {
+      const api = new APICore({
+        openapi: '3.2.0',
+        info: { title: 'custom methods', version: '1.0.0' },
+        servers: [{ url: 'https://httpbin.org' }],
+        paths: {
+          '/files': {
+            additionalOperations: {
+              COPY: { responses: { 200: { description: 'OK' } } },
+              Copy: { responses: { 200: { description: 'OK' } } },
+              purge: { responses: { 200: { description: 'OK' } } },
+            },
+          },
+        },
+      } as unknown as OpenAPIDocument);
+
+      // `nock` uppercases the methods it intercepts, so it can't tell `Copy` from `COPY`.
+      const methods: string[] = [];
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+        methods.push(input instanceof Request ? input.method : init?.method || 'GET');
+        return Promise.resolve(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+      });
+
+      try {
+        await api.fetch('/files', 'COPY' as OperationMethod);
+        await api.fetch('/files', 'Copy' as OperationMethod);
+        await api.fetch('/files', 'purge' as OperationMethod);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+
+      expect(methods).toStrictEqual(['COPY', 'Copy', 'purge']);
+
+      expect(methods).toStrictEqual(['COPY', 'Copy', 'purge']);
     });
   });
 });

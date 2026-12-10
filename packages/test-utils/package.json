@@ -10,8 +10,8 @@
     "caseless": "^0.12.0",
     "datauri": "^4.1.0",
     "nock": "^15.0.6",
-    "oas": "^40.0.0",
-    "oas-normalize": "^19.0.0",
+    "oas": "^40.2.0",
+    "oas-normalize": "^20.0.0",
     "vitest": "^5.1.2"
   },
   "devDependencies": {

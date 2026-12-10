@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { load as loadYAML } from 'js-yaml';
 import OASNormalize from 'oas-normalize';
-import { isOpenAPI32, isSwagger } from 'oas/types';
+import { isSwagger } from 'oas/types';
 
 export default class Fetcher {
   uri: OpenAPIDocument | string;
@@ -125,9 +125,8 @@ export default class Fetcher {
   }
 
   static async validate(json: OpenAPIDocument) {
-    // OpenAPI 3.2 is intentionally unsupported for now.
-    if (isSwagger(json) || isOpenAPI32(json)) {
-      throw new Error('Sorry, this module only supports OpenAPI 3.0 and 3.1 definitions.');
+    if (isSwagger(json)) {
+      throw new Error('Sorry, this module only supports OpenAPI definitions.');
     }
 
     const normalize = new OASNormalize(json, {

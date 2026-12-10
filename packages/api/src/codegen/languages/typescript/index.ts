@@ -2,7 +2,7 @@ import type { InstallerOptions } from '../../factory.js';
 import type { ExecaReturnValue } from 'execa';
 import type Oas from 'oas';
 import type { Operation } from 'oas/operation';
-import type { HttpMethods, OpenAPI31Document, SchemaObject } from 'oas/types';
+import type { OpenAPI31Document, SchemaObject } from 'oas/types';
 import type { SemVer } from 'semver';
 import type {
   ClassDeclaration,
@@ -23,6 +23,7 @@ import { execa } from 'execa';
 import traverse from 'json-schema-traverse';
 import { getLicense } from 'license';
 import { get, setWith } from 'lodash-es';
+import { matchesMimeType } from 'oas/utils';
 import { preferredPM } from 'preferred-pm';
 import semver from 'semver';
 import { IndentationText, Project, QuoteKind, ScriptTarget, VariableDeclarationKind } from 'ts-morph';
@@ -33,7 +34,15 @@ import { PACKAGE_VERSION } from '../../../packageInfo.js';
 import Storage from '../../../storage.js';
 import CodeGenerator from '../../codegenerator.js';
 
-import { docblockEscape, generateTypeName, jsonPointerToPath, wordWrap } from './util.js';
+import {
+  docblockEscape,
+  generateTypeName,
+  getOperationAccessors,
+  jsonPointerToPath,
+  operationKey,
+  toAccessor,
+  wordWrap,
+} from './util.js';
 
 interface OperationTypeHousing {
   operation: Operation;
@@ -63,6 +72,70 @@ interface OperationTypeHousing {
  */
 const REF_PLACEHOLDER = '::convert::';
 const REF_PLACEHOLDER_REGEX = /"::convert::([a-zA-Z_$\\d]*)"/g;
+
+/**
+ * Whether a Media Type Object describes a sequence (an `itemSchema` and no `schema`).
+ */
+function isSequential(mediaType: unknown): boolean {
+  return !!mediaType && typeof mediaType === 'object' && 'itemSchema' in mediaType && !('schema' in mediaType);
+}
+
+/**
+ * OpenAPI 3.2 sequential media types describe each item of a streamed response with `itemSchema`.
+ * `@readme/api-core` returns a JSON sequence as an array of its items, and anything else (like
+ * server-sent events) as the text it received, so we type the response the same way. When the
+ * server can also answer with a regular media type, the response is typed as any of them.
+ *
+ * `schema` is the one that `oas` picked for the response: the first JSON media type's, or the
+ * first media type's when none of them is JSON.
+ *
+ * @see {@link https://spec.openapis.org/oas/v3.2.0.html#sequential-media-types}
+ */
+function describeSequentialResponse(operation: Operation, status: string, schema: SchemaObject): SchemaObject {
+  const response = operation.getResponseByStatusCode(status);
+  const content: Record<string, unknown> = (response && 'content' in response && response.content) || {};
+  const contentTypes = Object.keys(content);
+  if (!Object.values(content).some(isSequential)) {
+    return schema;
+  }
+
+  const schemaFor = (contentType: string) => {
+    const [wrapped] =
+      operation.getResponseAsJSONSchema(status, { contentType, includeDiscriminatorMappingRefs: false }) || [];
+    const { $schema, ...rest } = (wrapped?.schema || {}) as SchemaObject & { $schema?: string };
+    return rest as SchemaObject;
+  };
+
+  const picked = contentTypes.find(contentType => matchesMimeType.json(contentType)) ?? contentTypes[0];
+  const forms: SchemaObject[] = [];
+  contentTypes.forEach(contentType => {
+    if (isSequential(content[contentType])) {
+      forms.push(
+        matchesMimeType.jsonSequence(contentType)
+          ? ({ type: 'array', items: schemaFor(contentType) } as SchemaObject)
+          : { type: 'string' },
+      );
+    } else if (contentType === picked) {
+      const { $schema, ...rest } = schema as SchemaObject & { $schema?: string };
+      forms.push(rest as SchemaObject);
+    } else if (isSequential(content[picked])) {
+      // With no JSON media type, `oas` picked a sequence's item schema, so the regular media types
+      // that it passed over are added here.
+      forms.push(schemaFor(contentType));
+    }
+  });
+
+  // Media types that describe their response the same way only need to be listed once.
+  const unique = [...new Map(forms.map(form => [JSON.stringify(form), form])).values()];
+  const { $schema } = schema as SchemaObject & { $schema?: string };
+  const root = $schema ? { $schema } : {};
+  if (unique.length === 1) {
+    return { ...root, ...unique[0] } as SchemaObject;
+  }
+
+  // The server can answer with any of them, so the response is whichever it picked.
+  return { ...root, anyOf: unique } as SchemaObject;
+}
 
 function handleExecSuccess(res: ExecaReturnValue<string>, opts: InstallerOptions = {}) {
   if (opts.dryRun) {
@@ -338,7 +411,7 @@ export default class TSGenerator extends CodeGenerator {
    *
    */
   private createSDKSource(sourceDirectory: Directory) {
-    const { operations } = this.loadOperationsAndMethods();
+    const operations = this.loadOperations();
 
     const sourceFile = sourceDirectory.createSourceFile('sdk.ts', '');
 
@@ -1058,21 +1131,17 @@ Generated at ${createdAt}
    * along with every HTTP method that's in use.
    *
    */
-  private loadOperationsAndMethods() {
+  private loadOperations() {
     const operations: Record</* operationId */ string, OperationTypeHousing> = {};
-    const methods = new Set<HttpMethods>();
 
-    // Prepare all of the schemas that we need to process for every operation within this API
-    // definition.
-    Object.entries(this.spec.getPaths()).forEach(([, ops]) => {
-      Object.entries(ops).forEach(([method, operation]: [string, Operation]) => {
-        methods.add(method as HttpMethods);
+    // Every operation needs a valid and unique method name in the SDK. This clears up any weird
+    // characters that might be present in an `operationId` so we don't break TS compilation.
+    const accessors = getOperationAccessors(this.spec);
 
-        const operationId = operation.getOperationId({
-          // This `camelCase` option will clean up any weird characters that might be present in
-          // the `operationId` so as we don't break TS compilation with an invalid method accessor.
-          camelCase: true,
-        });
+    Object.values(this.spec.getPaths()).forEach(ops => {
+      Object.values(ops).forEach(operation => {
+        const operationId =
+          accessors.get(operationKey(operation)) ?? toAccessor(operation.getOperationId({ camelCase: true }));
 
         operations[operationId] = {
           types: {
@@ -1088,10 +1157,7 @@ Generated at ${createdAt}
       throw new Error('Sorry, this OpenAPI definition does not have any operation paths to generate an SDK for.');
     }
 
-    return {
-      operations,
-      methods,
-    };
+    return operations;
   }
 
   /**
@@ -1163,7 +1229,7 @@ Generated at ${createdAt}
           return false;
         }
 
-        const currSchema = wrapped.schema;
+        const currSchema = describeSequentialResponse(operation, status, wrapped.schema);
         this.replaceSchemaReferences(currSchema);
 
         return {
