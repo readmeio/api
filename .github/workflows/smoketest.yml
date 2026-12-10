@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # Breaking this suite up into 15 chunks ends up running about ~120 APIs each. Doing this
+        # Breaking this suite up into 15 chunks ends up running about ~110 APIs each. Doing this
         # because this test is **slow** otherwise.
         chunk: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
 
@@ -24,5 +24,7 @@ jobs:
       - run: npm run build
       - run: npm run test:smoke
         env:
-          SMOKETEST_CHUNKS: 10
+          # Must equal the matrix length. A smaller value makes later jobs select an
+          # empty slice, and Vitest fails those jobs with "No test found".
+          SMOKETEST_CHUNKS: '${{ strategy.job-total }}'
           SMOKETEST_CHUNK: '${{ matrix.chunk }}'
