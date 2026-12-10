@@ -537,6 +537,57 @@ qs.search({q: 'a=b&c'})
         expect(code).not.toContain('%');
       });
 
+      it('should decode form querystring values when the schema refers back to itself', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'querystring', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          components: {
+            schemas: {
+              Search: {
+                type: 'object',
+                properties: { term: { type: 'string' } },
+                allOf: [{ $ref: '#/components/schemas/Search' }],
+              },
+            },
+          },
+          paths: {
+            '/search': {
+              get: {
+                operationId: 'search',
+                parameters: [
+                  {
+                    name: 'search',
+                    in: 'querystring',
+                    content: {
+                      'application/x-www-form-urlencoded': { schema: { $ref: '#/components/schemas/Search' } },
+                    },
+                  },
+                ],
+                responses: { 200: { description: 'OK' } },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument;
+
+        const har = {
+          bodySize: 0,
+          cookies: [],
+          headers: [],
+          headersSize: 0,
+          httpVersion: 'HTTP/1.1',
+          method: 'GET',
+          queryString: [{ name: 'term', value: 'a%20b' }],
+          url: 'https://httpbin.org/search?term=a%20b',
+        } as Request;
+
+        const code = new HTTPSnippet(har).convert('node', 'api', {
+          api: { definition, identifier: 'qs', registryURI: '@qs/v1.0#17273l2glm9fq4l5' },
+        })[0];
+
+        expect(code).toContain("term: 'a b'");
+      });
+
       it('should find a custom method that the HAR has in a different case', () => {
         const definition = {
           openapi: '3.2.0',

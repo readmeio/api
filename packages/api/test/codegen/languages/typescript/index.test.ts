@@ -320,6 +320,60 @@ describe('typescript', () => {
         );
       });
 
+      it('should type a response that can be JSON or a JSON sequence as either', async () => {
+        const event = { type: 'object', properties: { a: { type: 'integer' } } };
+        const files = await generateOpenAPI32Sdk({
+          openapi: '3.2.0',
+          info: { title: 'events', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/events': {
+              get: {
+                operationId: 'getEvents',
+                responses: {
+                  200: {
+                    description: 'OK',
+                    content: { 'application/json': { schema: event }, 'application/jsonl': { itemSchema: event } },
+                  },
+                },
+              },
+            },
+            '/export': {
+              get: {
+                operationId: 'getExport',
+                responses: {
+                  200: {
+                    description: 'OK',
+                    content: {
+                      'application/jsonl': { itemSchema: event },
+                      'text/csv': { schema: { type: 'string', format: 'csv' } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument);
+
+        const events = JSON.parse(
+          files['src/schemas/GetEvents.ts'].match(/const GetEvents = (\{[\s\S]*?\}) as const/)[1],
+        );
+
+        expect(events.response['200'].anyOf).toStrictEqual([
+          { type: 'object', properties: { a: { type: 'integer' } } },
+          { type: 'array', items: { type: 'object', properties: { a: { type: 'integer' } } } },
+        ]);
+
+        const exported = JSON.parse(
+          files['src/schemas/GetExport.ts'].match(/const GetExport = (\{[\s\S]*?\}) as const/)[1],
+        );
+
+        expect(exported.response['200'].anyOf).toStrictEqual([
+          { type: 'array', items: { type: 'object', properties: { a: { type: 'integer' } } } },
+          { type: 'string', format: 'csv' },
+        ]);
+      });
+
       it('should type a JSON sequence with media type parameters as an array, and one mixed with events as either', async () => {
         const event = { type: 'object', properties: { a: { type: 'integer' } } };
         const files = await generateOpenAPI32Sdk({

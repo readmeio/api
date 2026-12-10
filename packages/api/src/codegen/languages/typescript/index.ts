@@ -81,33 +81,60 @@ function isSequential(mediaType: unknown): boolean {
 }
 
 /**
- * OpenAPI 3.2 sequential media types describe each item of a streamed response with `itemSchema`,
- * and `oas` gives us that item schema as though it were the whole response. `@readme/api-core`
- * returns a JSON sequence as an array of its items, and anything else (like server-sent events) as
- * the text it received, so we type the response the same way.
+ * OpenAPI 3.2 sequential media types describe each item of a streamed response with `itemSchema`.
+ * `@readme/api-core` returns a JSON sequence as an array of its items, and anything else (like
+ * server-sent events) as the text it received, so we type the response the same way. When the
+ * server can also answer with a regular media type, the response is typed as any of them.
+ *
+ * `schema` is the one that `oas` picked for the response: the first JSON media type's, or the
+ * first media type's when none of them is JSON.
  *
  * @see {@link https://spec.openapis.org/oas/v3.2.0.html#sequential-media-types}
  */
 function describeSequentialResponse(operation: Operation, status: string, schema: SchemaObject): SchemaObject {
   const response = operation.getResponseByStatusCode(status);
-  const content = (response && 'content' in response && response.content) || {};
+  const content: Record<string, unknown> = (response && 'content' in response && response.content) || {};
   const contentTypes = Object.keys(content);
-
-  // A response that also offers a regular media type is typed from that one, so leave it be.
-  if (!contentTypes.length || !Object.values(content).every(isSequential)) {
+  if (!Object.values(content).some(isSequential)) {
     return schema;
   }
 
-  const { $schema, ...item } = schema as SchemaObject & { $schema?: string };
+  const schemaFor = (contentType: string) => {
+    const [wrapped] =
+      operation.getResponseAsJSONSchema(status, { contentType, includeDiscriminatorMappingRefs: false }) || [];
+    const { $schema, ...rest } = (wrapped?.schema || {}) as SchemaObject & { $schema?: string };
+    return rest as SchemaObject;
+  };
+
+  const picked = contentTypes.find(contentType => matchesMimeType.json(contentType)) ?? contentTypes[0];
+  const forms: SchemaObject[] = [];
+  contentTypes.forEach(contentType => {
+    if (isSequential(content[contentType])) {
+      forms.push(
+        matchesMimeType.jsonSequence(contentType)
+          ? ({ type: 'array', items: schemaFor(contentType) } as SchemaObject)
+          : { type: 'string' },
+      );
+    } else if (contentType === picked) {
+      const { $schema, ...rest } = schema as SchemaObject & { $schema?: string };
+      forms.push(rest as SchemaObject);
+    } else if (isSequential(content[picked])) {
+      // With no JSON media type, `oas` picked a sequence's item schema, so the regular media types
+      // that it passed over are added here.
+      forms.push(schemaFor(contentType));
+    }
+  });
+
+  // Media types that describe their response the same way only need to be listed once.
+  const unique = [...new Map(forms.map(form => [JSON.stringify(form), form])).values()];
+  const { $schema } = schema as SchemaObject & { $schema?: string };
   const root = $schema ? { $schema } : {};
-  if (contentTypes.every(matchesMimeType.jsonSequence)) {
-    return { ...root, type: 'array', items: item } as SchemaObject;
-  } else if (contentTypes.some(matchesMimeType.jsonSequence)) {
-    // The server can answer with either, so the response is whichever it picked.
-    return { ...root, anyOf: [{ type: 'array', items: item }, { type: 'string' }] } as SchemaObject;
+  if (unique.length === 1) {
+    return { ...root, ...unique[0] } as SchemaObject;
   }
 
-  return { ...root, type: 'string' } as SchemaObject;
+  // The server can answer with any of them, so the response is whichever it picked.
+  return { ...root, anyOf: unique } as SchemaObject;
 }
 
 function handleExecSuccess(res: ExecaReturnValue<string>, opts: InstallerOptions = {}) {

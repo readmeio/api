@@ -142,11 +142,14 @@ function decodeFormQuerystring(
     | undefined;
   const encoding = mediaType?.encoding || {};
 
-  // Properties can be declared at the top of the schema or within `allOf`, `anyOf` and `oneOf`.
+  // Properties can be declared at the top of the schema or within `allOf`, `anyOf` and `oneOf`. A
+  // branch can `$ref` back to a schema we've already visited, so each one is only collected once.
   const properties: Record<string, SchemaObject> = {};
+  const seen = new Set<unknown>();
   const collect = (node: unknown) => {
     const schema = dereferenceRef(node, definition) as SchemaObject | undefined;
-    if (!schema || typeof schema !== 'object') return;
+    if (!schema || typeof schema !== 'object' || seen.has(schema)) return;
+    seen.add(schema);
 
     Object.entries(schema.properties || {}).forEach(([name, property]) => {
       properties[name] ??= dereferenceRef(property, definition) as SchemaObject;
