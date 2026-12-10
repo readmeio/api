@@ -79,5 +79,5 @@ export default function getJSONSchemaDefaults(jsonSchemas: SchemaWrapper[]) {
         [payloadType]: defaults,
       };
     })
-    .reduce((prev, next) => Object.assign(prev, next));
+    .reduce((prev, next) => Object.assign(prev, next), {});
 }

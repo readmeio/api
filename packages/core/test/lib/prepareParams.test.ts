@@ -128,6 +128,48 @@ describe('#prepareParams', () => {
     });
   });
 
+  describe('operations whose parameters have no JSON Schema', () => {
+    it('should send a body for a request body with no schema', async () => {
+      const spec = await dereferenceAPI({
+        openapi: '3.1.0',
+        info: { title: 'no schema', version: '1.0.0' },
+        paths: {
+          '/upload': {
+            post: {
+              requestBody: { content: { 'application/octet-stream': {} } },
+              responses: { 200: { description: 'OK' } },
+            },
+          },
+        },
+      } as unknown as OpenAPIDocument).then(Oas.init);
+      const operation = spec.operation('/upload', 'post');
+
+      expect(operation.getParametersAsJSONSchema()).toStrictEqual([]);
+      await expect(prepareParams(operation, 'raw bytes')).resolves.toStrictEqual({ body: 'raw bytes' });
+    });
+
+    it('should set an `accept` header when that is the only documented parameter', async () => {
+      const spec = await dereferenceAPI({
+        openapi: '3.1.0',
+        info: { title: 'no schema', version: '1.0.0' },
+        paths: {
+          '/report': {
+            get: {
+              parameters: [{ name: 'Accept', in: 'header', schema: { type: 'string' } }],
+              responses: { 200: { description: 'OK' } },
+            },
+          },
+        },
+      } as unknown as OpenAPIDocument).then(Oas.init);
+      const operation = spec.operation('/report', 'get');
+
+      expect(operation.getParametersAsJSONSchema()).toStrictEqual([]);
+      await expect(prepareParams(operation, { accept: 'application/xml' })).resolves.toStrictEqual({
+        header: { accept: 'application/xml' },
+      });
+    });
+  });
+
   describe('content types', () => {
     describe('application/x-www-form-urlencoded', () => {
       it('should support preparing formData payloads', async () => {
@@ -697,7 +739,7 @@ describe('#prepareParams', () => {
         await expect(prepareParams(spec.operation('/search', 'get'), { foo: 'bar' })).resolves.toStrictEqual({});
       });
 
-      it('should reject metadata for a form `querystring` with no schema', async () => {
+      it('should send every key for a form `querystring` with no schema', async () => {
         const spec = await querystringSpec({
           get: {
             parameters: [{ name: 'search', in: 'querystring', content: { 'application/x-www-form-urlencoded': {} } }],
@@ -707,9 +749,32 @@ describe('#prepareParams', () => {
         const operation = spec.operation('/search', 'get');
 
         await expect(prepareParams(operation)).resolves.toStrictEqual({});
-        await expect(prepareParams(operation, { foo: 'bar' })).rejects.toThrow(
-          "You supplied metadata and/or body data for this operation but it doesn't have any documented parameters",
-        );
+        await expect(prepareParams(operation, { foo: 'bar' })).resolves.toStrictEqual({ query: { foo: 'bar' } });
+      });
+
+      it('should allow a form `querystring` to share its name with another parameter', async () => {
+        const spec = await dereferenceAPI({
+          openapi: '3.2.0',
+          info: { title: 'querystring', version: '1.0.0' },
+          paths: {
+            '/files/{id}': {
+              get: {
+                parameters: [
+                  { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+                  formQuerystring({ type: 'object', properties: { term: { type: 'string' } } }, 'id'),
+                ],
+                responses: { 200: { description: 'OK' } },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument).then(Oas.init);
+
+        await expect(
+          prepareParams(spec.operation('/files/{id}', 'get'), { id: '1', term: 'x' }),
+        ).resolves.toStrictEqual({
+          path: { id: '1' },
+          query: { term: 'x' },
+        });
       });
 
       it('should not send metadata for another parameter as a form `querystring` key', async () => {

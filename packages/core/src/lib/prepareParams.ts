@@ -99,9 +99,8 @@ function getFormQuerystringKeys(querystring: ReturnType<typeof findQuerystringPa
   const mediaType = querystring.parameter.content?.[querystring.contentType];
   const schema = mediaType && 'schema' in mediaType ? mediaType.schema : undefined;
   if (!schema || typeof schema !== 'object') {
-    // Without a schema there's no parameter JSON Schema either, so we never get this far with any
-    // metadata to sort.
-    return { declared: new Set(), open: false };
+    // With no schema, `@readme/oas-to-har` sends every key it's given.
+    return { declared: new Set(), open: true };
   }
 
   return getSchemaKeys(schema);
@@ -218,18 +217,17 @@ export default async function prepareParams(
   metadata?: Record<string, unknown>,
 ): Promise<DataForHARWithFiles> {
   let metadataIntersected = false;
-  const digestedParameters = digestParameters(operation.getParameters());
   const querystring = findQuerystringParameter(operation.api, operation.getParameters());
+  // A form-urlencoded `querystring`'s own name is never sent (its properties are, and those are
+  // handled through `querystringKeys`), so it can share a name with another parameter.
+  const digestedParameters = digestParameters(
+    operation.getParameters().filter(param => !(querystring?.form && param.in === 'querystring')),
+  );
   const querystringKeys = getFormQuerystringKeys(querystring);
-  // An OpenAPI 3.2 `querystring` whose content has no schema gives an empty list here rather than
-  // `null`, and there's nothing in it for us to work with either way.
-  const parametersAsJSONSchema = operation.getParametersAsJSONSchema();
-  const jsonSchema = parametersAsJSONSchema?.length ? parametersAsJSONSchema : null;
+  const jsonSchema = operation.getParametersAsJSONSchema();
   // A key that the request body declares (and the `querystring` doesn't) belongs to the body.
   // `oas` calls a form-urlencoded request body `formData`.
-  const bodyKeys = getSchemaKeys(
-    parametersAsJSONSchema?.find(js => js.type === 'body' || js.type === 'formData')?.schema,
-  );
+  const bodyKeys = getSchemaKeys(jsonSchema?.find(js => js.type === 'body' || js.type === 'formData')?.schema);
 
   /**
    * It might be common for somebody to run `sdk.findPetsByStatus({ status: 'available' }, {})`, in
