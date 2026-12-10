@@ -1,8 +1,12 @@
+import type { OpenAPIDocument } from 'oas/types';
+
+import Oas from 'oas';
 import { describe, expect, it } from 'vitest';
 
 import {
   docblockEscape,
   generateTypeName,
+  getOperationAccessors,
   jsonPointerToPath,
   toAccessor,
   wordWrap,
@@ -62,6 +66,26 @@ describe('ts codegen utils', () => {
 
     it('should prefix an accessor that starts with a number', () => {
       expect(toAccessor('2fa-check')).toBe('_2faCheck');
+    });
+  });
+
+  describe('#getOperationAccessors', () => {
+    it('should let an operation with its own `operationId` keep its name over a generated one', () => {
+      const oas = Oas.init({
+        openapi: '3.2.0',
+        info: { title: 'custom', version: '1.0.0' },
+        paths: {
+          '/devices': { additionalOperations: { 'M-SEARCH': { responses: {} } } },
+          '/other': { get: { operationId: 'mSearchDevices', responses: {} } },
+          '/third': { get: { operationId: 'm-search-devices', responses: {} } },
+        },
+      } as unknown as OpenAPIDocument);
+
+      expect(Object.fromEntries(getOperationAccessors(oas))).toStrictEqual({
+        'get /other': 'mSearchDevices',
+        'get /third': 'mSearchDevices2',
+        'm-search /devices': 'mSearchDevices3',
+      });
     });
   });
 

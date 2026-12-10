@@ -297,6 +297,29 @@ describe('typescript', () => {
         expect(files['src/sdk.ts']).not.toContain('m-search');
       });
 
+      it('should give an operation a unique accessor when its name collides with another', async () => {
+        const files = await generateOpenAPI32Sdk({
+          openapi: '3.2.0',
+          info: { title: 'custom', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/devices': {
+              additionalOperations: { 'M-SEARCH': { responses: { 200: { description: 'OK' } } } },
+            },
+            '/other': {
+              get: { operationId: 'mSearchDevices', responses: { 200: { description: 'OK' } } },
+            },
+          },
+        } as unknown as OpenAPIDocument);
+
+        expect(files['src/sdk.ts']).toMatch(
+          /mSearchDevices\(\): Promise[^\n]*\n\s*return this\.core\.fetch\('\/other', 'get'\);/,
+        );
+        expect(files['src/sdk.ts']).toMatch(
+          /mSearchDevices2\(\): Promise[^\n]*\n\s*return this\.core\.fetch\('\/devices', 'M-SEARCH'\);/,
+        );
+      });
+
       it('should generate a metadata parameter for an OpenAPI 3.2 querystring parameter', async () => {
         const files = await generateOpenAPI32Sdk(openapi32Features as OpenAPIDocument);
         const sdk = files['src/sdk.ts'];

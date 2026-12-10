@@ -1,3 +1,6 @@
+import type Oas from 'oas';
+import type { Operation } from 'oas/operation';
+
 import { camelCase, deburr, startCase } from 'lodash-es';
 
 /**
@@ -198,4 +201,41 @@ export function generateTypeName(...parts: string[]) {
 export function toAccessor(operationId: string): string {
   const accessor = operationId.replace(/[^\w$]+(.)?/g, (_, char?: string) => (char ? char.toUpperCase() : ''));
   return /^\d/.test(accessor) ? `_${accessor}` : accessor;
+}
+
+/**
+ * A key for an operation that `getOperationAccessors()` can be looked up by.
+ */
+export function operationKey(operation: Operation): string {
+  return `${operation.method.toLowerCase()} ${operation.path}`;
+}
+
+/**
+ * Assign every operation in an API definition the method name it gets in a generated SDK.
+ *
+ * Two operations can end up with the same name once their IDs are made into valid identifiers
+ * (`m-searchDevices` and `mSearchDevices`), so later ones get a numeric suffix. Operations with an
+ * `operationId` of their own claim their names first.
+ *
+ * @note This function also exists in `httpsnippet-client-api`.
+ */
+export function getOperationAccessors(oas: Oas): Map<string, string> {
+  const operations = Object.values(oas.getPaths()).flatMap(ops => Object.values(ops));
+  const accessors = new Map<string, string>();
+  const taken = new Set<string>();
+
+  [...operations.filter(op => op.hasOperationId()), ...operations.filter(op => !op.hasOperationId())].forEach(
+    operation => {
+      const base = toAccessor(operation.getOperationId({ camelCase: true }));
+      let accessor = base;
+      for (let i = 2; taken.has(accessor); i += 1) {
+        accessor = `${base}${i}`;
+      }
+
+      taken.add(accessor);
+      accessors.set(operationKey(operation), accessor);
+    },
+  );
+
+  return accessors;
 }

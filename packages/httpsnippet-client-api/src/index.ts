@@ -1,7 +1,7 @@
 import type { ReducedHelperObject } from '@readme/httpsnippet/helpers/reducer';
 import type { Client, ClientPlugin } from '@readme/httpsnippet/targets';
 import type { Operation } from 'oas/operation';
-import type { OpenAPIDocument, OperationMethod } from 'oas/types';
+import type { OpenAPIDocument, OperationMethod, SchemaObject } from 'oas/types';
 
 import { CodeBuilder } from '@readme/httpsnippet/helpers/code-builder';
 import camelCase from 'camelcase';
@@ -29,6 +29,125 @@ const registryUUIDRegex = /^@(?<project>[a-zA-Z0-9-_]+)(\/?(?<version>.+))?#(?<u
 function toAccessor(operationId: string): string {
   const accessor = operationId.replace(/[^\w$]+(.)?/g, (_, char?: string) => (char ? char.toUpperCase() : ''));
   return /^\d/.test(accessor) ? `_${accessor}` : accessor;
+}
+
+/**
+ * A key for an operation that `getOperationAccessors()` can be looked up by.
+ */
+function operationKey(operation: Operation): string {
+  return `${operation.method.toLowerCase()} ${operation.path}`;
+}
+
+/**
+ * Assign every operation in an API definition the method name it gets in a generated SDK.
+ *
+ * Two operations can end up with the same name once their IDs are made into valid identifiers
+ * (`m-searchDevices` and `mSearchDevices`), so later ones get a numeric suffix. Operations with an
+ * `operationId` of their own claim their names first.
+ *
+ * @note This function also exists in `api/codegen/languages/typescript`.
+ */
+function getOperationAccessors(oas: Oas): Map<string, string> {
+  const operations = Object.values(oas.getPaths()).flatMap(ops => Object.values(ops));
+  const accessors = new Map<string, string>();
+  const taken = new Set<string>();
+
+  [...operations.filter(op => op.hasOperationId()), ...operations.filter(op => !op.hasOperationId())].forEach(
+    operation => {
+      const base = toAccessor(operation.getOperationId({ camelCase: true }));
+      let accessor = base;
+      for (let i = 2; taken.has(accessor); i += 1) {
+        accessor = `${base}${i}`;
+      }
+
+      taken.add(accessor);
+      accessors.set(operationKey(operation), accessor);
+    },
+  );
+
+  return accessors;
+}
+
+/**
+ * Percent-decode a query string value. A malformed escape like `50%off` can't be decoded, so it's
+ * returned as it was sent.
+ */
+function decodeQueryValue(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * Parse a JSON-encoded query string value, or return it as is if it isn't valid JSON.
+ */
+function parseJSONQueryValue(value: string): unknown {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * Turn the HAR query values for an OpenAPI 3.2 form-urlencoded `querystring` back into what the
+ * SDK accepts for its properties. `@readme/oas-to-har` percent-encodes every value, JSON-encodes
+ * objects (including objects in arrays) and properties with a JSON `contentType`, repeats keys for
+ * arrays, and writes `deepObject` properties as `name[key]`.
+ *
+ * Keys that the `querystring` doesn't account for, like an API key, are returned untouched.
+ */
+function decodeFormQuerystring(
+  querystring: NonNullable<ReturnType<typeof findQuerystringParameter>>,
+  queryObj: Record<string, string[] | string>,
+): Record<string, unknown> {
+  // The API definition has been dereferenced by now, so there are no `$ref`s to follow.
+  const mediaType = querystring.parameter.content?.[querystring.contentType] as
+    | { encoding?: Record<string, { contentType?: string; style?: string }>; schema?: SchemaObject }
+    | undefined;
+  const properties = (mediaType?.schema?.properties || {}) as Record<string, SchemaObject>;
+  const encoding = mediaType?.encoding || {};
+
+  const decoded: Record<string, unknown> = {};
+  Object.entries(queryObj).forEach(([name, value]) => {
+    const deepObject = name.match(/^([^[\]]+)\[([^\]]+)\]$/);
+    if (deepObject && encoding[deepObject[1]]?.style === 'deepObject') {
+      const [, property, key] = deepObject;
+      const current = decoded[property];
+      decoded[property] = {
+        ...(current && typeof current === 'object' ? current : {}),
+        [key]: Array.isArray(value) ? value.map(decodeQueryValue) : decodeQueryValue(value),
+      };
+      return;
+    }
+
+    const schema = properties[name];
+    if (!schema) {
+      decoded[name] = value;
+      return;
+    }
+
+    const items = schema.items && typeof schema.items === 'object' ? (schema.items as SchemaObject) : undefined;
+    const isJSON =
+      matchesMimeType.json(encoding[name]?.contentType || '') ||
+      schema.type === 'object' ||
+      (schema.type === 'array' && items?.type === 'object');
+
+    const parse = (v: string) => (isJSON ? parseJSONQueryValue(decodeQueryValue(v)) : decodeQueryValue(v));
+
+    if (Array.isArray(value)) {
+      decoded[name] = value.map(parse);
+    } else if (schema.type === 'array' && !matchesMimeType.json(encoding[name]?.contentType || '')) {
+      // Arrays repeat their key, so one with a single item looks like any other value.
+      decoded[name] = [parse(value)];
+    } else {
+      decoded[name] = parse(value);
+    }
+  });
+
+  return decoded;
 }
 
 /**
@@ -139,7 +258,7 @@ const client: Client<APIOptions> = {
     extname: '.js',
     installation: () => 'npx api install "{packageName}"',
   },
-  convert: ({ cookiesObj, headersObj, postData, queryObj, rawQuery, url, ...source }, options) => {
+  convert: ({ cookiesObj, headersObj, postData, queryObj, url, ...source }, options) => {
     const opts = {
       ...options,
     };
@@ -208,43 +327,45 @@ const client: Client<APIOptions> = {
 
     let metadata: Record<string, unknown> = {};
 
-    // A non-form OpenAPI 3.2 `querystring` is the whole query string with no name, so
-    // `@readme/oas-to-har` writes it onto the URL as a raw segment instead of into `queryString`.
-    // The SDK accepts it as metadata under the parameter's name.
     const querystring = findQuerystringParameter(apiDefinition, operation.getParameters());
-    if (querystring && !querystring.form && rawQuery?.length) {
-      const raw = rawQuery
-        .map(segment => {
-          try {
-            return decodeURIComponent(segment);
-          } catch {
-            // A malformed escape like `50%off` can't be decoded, so we show it as it was sent.
-            return segment;
-          }
-        })
-        .join('&');
-      let value: unknown = raw;
-      if (matchesMimeType.json(querystring.contentType)) {
-        try {
-          value = JSON.parse(raw);
-        } catch {
-          // Not valid JSON, so we'll pass it along as the string it was sent as.
-        }
-      }
 
-      metadata[querystring.parameter.name] = value;
+    // A non-form OpenAPI 3.2 `querystring` is the whole query string, so we rebuild it from the URL
+    // rather than trusting how it was split into `queryObj` and `rawQuery`: a value like `a=b&c`
+    // isn't three parameters. `in: query` parameters can't sit alongside it, so anything on the URL
+    // that isn't an API key belongs to it.
+    if (querystring && !querystring.form) {
+      const search = source.fullUrl.split('#')[0].split('?').slice(1).join('?');
+      const raw = search
+        .split('&')
+        .filter(segment => {
+          if (!segment) return false;
+          const separator = segment.indexOf('=');
+          return separator === -1 || !authSources.query.includes(decodeQueryValue(segment.slice(0, separator)));
+        })
+        .map(decodeQueryValue)
+        .join('&');
+
+      if (raw) {
+        metadata[querystring.parameter.name] = matchesMimeType.json(querystring.contentType)
+          ? parseJSONQueryValue(raw)
+          : raw;
+      }
     }
 
-    Object.keys(queryObj).forEach(param => {
+    const query = querystring?.form ? decodeFormQuerystring(querystring, queryObj) : queryObj;
+    Object.keys(query).forEach(param => {
       if (authSources.query.includes(param)) {
         authData.push(buildAuthSnippet(sdkVariable, queryObj[param]));
 
         // If this query param is part of an auth source then we don't want it doubled up in the
         // snippet.
         return;
+      } else if (querystring && !querystring.form) {
+        // Already folded into the `querystring` value above.
+        return;
       }
 
-      metadata[param] = queryObj[param];
+      metadata[param] = query[param];
     });
 
     Object.keys(cookiesObj).forEach(cookie => {
@@ -386,7 +507,9 @@ const client: Client<APIOptions> = {
 
     const args = [];
 
-    const accessor = toAccessor(operation.getOperationId({ camelCase: true }));
+    const accessor =
+      getOperationAccessors(oas).get(operationKey(operation)) ??
+      toAccessor(operation.getOperationId({ camelCase: true }));
 
     // If we're going to be rendering out body params and metadata we should cut their character
     // limit in half because we'll be rendering them in their own lines.

@@ -40,7 +40,7 @@ function digestParameters(parameters: ParameterObject[]): Record<string, Paramet
   }, {});
 }
 
-interface FormQuerystringKeys {
+interface SchemaKeys {
   /**
    * Property names the schema declares, including those in `allOf`, `anyOf` and `oneOf` branches.
    */
@@ -54,25 +54,10 @@ interface FormQuerystringKeys {
 }
 
 /**
- * The keys that an OpenAPI 3.2 form-urlencoded `querystring` parameter accepts. Each is sent as
- * its own query parameter, so we accept them as top-level `metadata` keys.
- *
- * @see {@link https://spec.openapis.org/oas/v3.2.0.html#encoding-the-x-www-form-urlencoded-media-type}
+ * The object keys that a (dereferenced) JSON Schema accepts.
  */
-function getFormQuerystringKeys(querystring: ReturnType<typeof findQuerystringParameter>): FormQuerystringKeys {
-  const keys: FormQuerystringKeys = { declared: new Set(), open: false };
-  if (!querystring?.form) {
-    return keys;
-  }
-
-  // The API definition has been dereferenced by now, so there are no `$ref`s to follow.
-  const mediaType = querystring.parameter.content?.[querystring.contentType];
-  const schema = mediaType && 'schema' in mediaType ? mediaType.schema : undefined;
-  if (!schema || typeof schema !== 'object') {
-    // Without a schema there's no parameter JSON Schema either, so we never get this far with any
-    // metadata to sort.
-    return keys;
-  }
+function getSchemaKeys(schema: unknown): SchemaKeys {
+  const keys: SchemaKeys = { declared: new Set(), open: false };
 
   const visit = (node: unknown) => {
     if (!node || typeof node !== 'object') return;
@@ -85,7 +70,9 @@ function getFormQuerystringKeys(querystring: ReturnType<typeof findQuerystringPa
     const composed = ['allOf', 'anyOf', 'oneOf'].flatMap(k => (Array.isArray(s[k]) ? s[k] : []));
     composed.forEach(visit);
 
-    if (s.patternProperties || s.additionalProperties !== false) {
+    if (s.patternProperties) {
+      keys.open = true;
+    } else if (s.additionalProperties !== false) {
       // An `allOf`/`anyOf`/`oneOf` wrapper with no keywords of its own describes its branches,
       // so it's only open if one of them is.
       const isWrapper = composed.length > 0 && !s.properties && s.additionalProperties === undefined;
@@ -95,6 +82,29 @@ function getFormQuerystringKeys(querystring: ReturnType<typeof findQuerystringPa
 
   visit(schema);
   return keys;
+}
+
+/**
+ * The keys that an OpenAPI 3.2 form-urlencoded `querystring` parameter accepts. Each is sent as
+ * its own query parameter, so we accept them as top-level `metadata` keys.
+ *
+ * @see {@link https://spec.openapis.org/oas/v3.2.0.html#encoding-the-x-www-form-urlencoded-media-type}
+ */
+function getFormQuerystringKeys(querystring: ReturnType<typeof findQuerystringParameter>): SchemaKeys {
+  if (!querystring?.form) {
+    return { declared: new Set(), open: false };
+  }
+
+  // The API definition has been dereferenced by now, so there are no `$ref`s to follow.
+  const mediaType = querystring.parameter.content?.[querystring.contentType];
+  const schema = mediaType && 'schema' in mediaType ? mediaType.schema : undefined;
+  if (!schema || typeof schema !== 'object') {
+    // Without a schema there's no parameter JSON Schema either, so we never get this far with any
+    // metadata to sort.
+    return { declared: new Set(), open: false };
+  }
+
+  return getSchemaKeys(schema);
 }
 
 // https://github.com/you-dont-need/You-Dont-Need-Lodash-Underscore#_isempty
@@ -288,10 +298,13 @@ export default async function prepareParams(
         }
       });
 
+      // A key that the request body also declares can't tell us that this is metadata.
+      const bodyKeys = getSchemaKeys(jsonSchema.find(js => js.type === 'body')?.schema);
+
       const intersection = Object.keys(body as NonNullable<unknown>).filter(value => {
         if (Object.keys(digestedParameters).includes(value)) {
           return true;
-        } else if (querystringKeys.declared.has(value)) {
+        } else if (querystringKeys.declared.has(value) && !bodyKeys.declared.has(value)) {
           return true;
         } else if (querystringKeys.open && !operation.hasRequestBody()) {
           // With no request body to go to, a key that an open form `querystring` accepts can

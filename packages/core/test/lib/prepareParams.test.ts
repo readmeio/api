@@ -574,6 +574,46 @@ describe('#prepareParams', () => {
         });
       });
 
+      it('should treat a composed form `querystring` with `patternProperties` of its own as open', async () => {
+        const spec = await querystringSpec({
+          get: {
+            parameters: [
+              formQuerystring({
+                allOf: [{ type: 'object', properties: { term: { type: 'string' } }, additionalProperties: false }],
+                patternProperties: { '^filter_': { type: 'string' } },
+              }),
+            ],
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(prepareParams(spec.operation('/search', 'get'), { filter_a: 'x' })).resolves.toStrictEqual({
+          query: { filter_a: 'x' },
+        });
+      });
+
+      it('should not treat a body as metadata because it shares a key with a form `querystring`', async () => {
+        const spec = await querystringSpec({
+          post: {
+            parameters: [formQuerystring({ type: 'object', properties: { limit: { type: 'integer' } } })],
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: { type: 'object', properties: { filter: { type: 'string' }, limit: { type: 'integer' } } },
+                },
+              },
+            },
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(
+          prepareParams(spec.operation('/search', 'post'), { filter: 'x', limit: 5 }),
+        ).resolves.toStrictEqual({
+          body: { filter: 'x', limit: 5 },
+        });
+      });
+
       it('should not treat an undeclared key as metadata when every composed branch is closed', async () => {
         const spec = await querystringSpec({
           get: {

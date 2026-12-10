@@ -339,6 +339,147 @@ qs.search({q: '50%off'})
         expect(code).toContain('custom.mSearchDevices()');
       });
 
+      it('should decode the values of a form-urlencoded querystring parameter', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'querystring', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/search': {
+              get: {
+                operationId: 'search',
+                parameters: [
+                  {
+                    name: 'search',
+                    in: 'querystring',
+                    content: {
+                      'application/x-www-form-urlencoded': {
+                        schema: {
+                          type: 'object',
+                          properties: {
+                            filter: { type: 'object' },
+                            sort: { type: 'array', items: { type: 'object' } },
+                            tags: { type: 'array', items: { type: 'string' } },
+                            meta: { type: 'string' },
+                            range: { type: 'object' },
+                            term: { type: 'string' },
+                          },
+                        },
+                        encoding: {
+                          meta: { contentType: 'application/json' },
+                          range: { style: 'deepObject', explode: true },
+                        },
+                      },
+                    },
+                  },
+                ],
+                responses: { 200: { description: 'OK' } },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument;
+
+        const oas = Oas.init(structuredClone(definition));
+        const har = oasToHar(oas, oas.operation('/search', 'get'), {
+          query: {
+            filter: { a: 1 },
+            sort: [{ by: 'date' }],
+            tags: ['x'],
+            meta: 'hi',
+            range: { min: 1 },
+            term: 'a b',
+          },
+        }).log.entries[0].request;
+
+        const code = new HTTPSnippet(har as Request).convert('node', 'api', {
+          api: { definition, identifier: 'qs', registryURI: '@qs/v1.0#17273l2glm9fq4l5' },
+        })[0];
+
+        expect(code).toContain('filter: {a: 1}');
+        expect(code).toContain("sort: [{by: 'date'}]");
+        expect(code).toContain("tags: ['x']");
+        expect(code).toContain("meta: 'hi'");
+        expect(code).toContain("range: {min: '1'}");
+        expect(code).toContain("term: 'a b'");
+        expect(code).not.toContain('%');
+      });
+
+      it('should keep a non-form querystring value with `=` and `&` in it whole', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'querystring', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          components: { securitySchemes: { key: { type: 'apiKey', in: 'query', name: 'api_key' } } },
+          security: [{ key: [] }],
+          paths: {
+            '/search': {
+              get: {
+                operationId: 'search',
+                parameters: [
+                  { name: 'q', in: 'querystring', content: { 'text/plain': { schema: { type: 'string' } } } },
+                ],
+                responses: { 200: { description: 'OK' } },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument;
+
+        const har = {
+          bodySize: 0,
+          cookies: [],
+          headers: [],
+          headersSize: 0,
+          httpVersion: 'HTTP/1.1',
+          method: 'GET',
+          queryString: [],
+          url: 'https://httpbin.org/search?api_key=123&a=b&c',
+        };
+
+        const code = new HTTPSnippet(har as Request).convert('node', 'api', {
+          api: { definition, identifier: 'qs', registryURI: '@qs/v1.0#17273l2glm9fq4l5' },
+        })[0];
+
+        expect(code).toBe(`import qs from '@api/qs';
+
+qs.auth('123');
+qs.search({q: 'a=b&c'})
+  .then(({ data }) => console.log(data))
+  .catch(err => console.error(err));`);
+      });
+
+      it('should give an operation a unique accessor when its name collides with another', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'custom', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/devices': {
+              additionalOperations: { 'M-SEARCH': { responses: { 200: { description: 'OK' } } } },
+            },
+            '/other': {
+              get: { operationId: 'mSearchDevices', responses: { 200: { description: 'OK' } } },
+            },
+          },
+        } as unknown as OpenAPIDocument;
+
+        const snippet = (method: string, pathname: string) =>
+          new HTTPSnippet({
+            bodySize: 0,
+            cookies: [],
+            headers: [],
+            headersSize: 0,
+            httpVersion: 'HTTP/1.1',
+            method,
+            queryString: [],
+            url: `https://httpbin.org${pathname}`,
+          } as Request).convert('node', 'api', {
+            api: { definition, identifier: 'custom', registryURI: '@custom/v1.0#17273l2glm9fq4l5' },
+          })[0];
+
+        expect(snippet('GET', '/other')).toContain('custom.mSearchDevices()');
+        expect(snippet('M-SEARCH', '/devices')).toContain('custom.mSearchDevices2()');
+      });
+
       it('should generate a snippet for an additionalOperations method', () => {
         const har = {
           bodySize: 0,

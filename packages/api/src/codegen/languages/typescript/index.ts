@@ -33,7 +33,15 @@ import { PACKAGE_VERSION } from '../../../packageInfo.js';
 import Storage from '../../../storage.js';
 import CodeGenerator from '../../codegenerator.js';
 
-import { docblockEscape, generateTypeName, jsonPointerToPath, toAccessor, wordWrap } from './util.js';
+import {
+  docblockEscape,
+  generateTypeName,
+  getOperationAccessors,
+  jsonPointerToPath,
+  operationKey,
+  toAccessor,
+  wordWrap,
+} from './util.js';
 
 interface OperationTypeHousing {
   operation: Operation;
@@ -1061,15 +1069,14 @@ Generated at ${createdAt}
   private loadOperations() {
     const operations: Record</* operationId */ string, OperationTypeHousing> = {};
 
+    // Every operation needs a valid and unique method name in the SDK. This clears up any weird
+    // characters that might be present in an `operationId` so we don't break TS compilation.
+    const accessors = getOperationAccessors(this.spec);
+
     Object.values(this.spec.getPaths()).forEach(ops => {
       Object.values(ops).forEach(operation => {
-        const operationId = toAccessor(
-          operation.getOperationId({
-            // This `camelCase` option will clean up any weird characters that might be present in
-            // the `operationId` so as we don't break TS compilation with an invalid method accessor.
-            camelCase: true,
-          }),
-        );
+        const operationId =
+          accessors.get(operationKey(operation)) ?? toAccessor(operation.getOperationId({ camelCase: true }));
 
         operations[operationId] = {
           types: {
