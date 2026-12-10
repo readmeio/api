@@ -106,6 +106,8 @@ export async function buildCodeSnippetForOperation(oas: Oas, operation: Operatio
         text: '',
       },
       queryObj: har.queryString.reduce((acc, { name, value }) => ({ ...acc, [name]: value }), {}),
+      // We don't supply any parameters here, so there's no OpenAPI 3.2 `querystring` on the URL.
+      rawQuery: [],
       url: har.url,
 
       // These aren't used in `httpsnippet-client-api` so we don't need to bother hooking them up.

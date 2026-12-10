@@ -84,8 +84,8 @@ export default class SDK {
    * Search documents with a `querystring` parameter
    *
    */
-  searchDocuments(): Promise<FetchResponse<200, types.SearchDocumentsResponse200>> {
-    return this.core.fetch('/anything/documents/search', 'get');
+  searchDocuments(metadata?: types.SearchDocumentsMetadataParam): Promise<FetchResponse<200, types.SearchDocumentsResponse200>> {
+    return this.core.fetch('/anything/documents/search', 'get', metadata);
   }
 
   /**

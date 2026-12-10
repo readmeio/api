@@ -8,6 +8,7 @@ import stream from 'node:stream';
 import caseless from 'caseless';
 import { getStreamAsBuffer } from 'get-stream'; // `get-stream` is included in our bundle, see `tsup.config.ts`
 import lodashMerge from 'lodash.merge';
+import { findQuerystringParameter } from 'oas/utils';
 import removeUndefinedObjects from 'remove-undefined-objects';
 
 import getJSONSchemaDefaults from './getJSONSchemaDefaults.js';
@@ -37,6 +38,27 @@ function digestParameters(parameters: ParameterObject[]): Record<string, Paramet
 
     return Object.assign(prev, { [param.name]: param });
   }, {});
+}
+
+/**
+ * The properties that an OpenAPI 3.2 form-urlencoded `querystring` parameter declares. Each is
+ * sent as its own query parameter, so we accept them as top-level `metadata` keys.
+ *
+ * @see {@link https://spec.openapis.org/oas/v3.2.0.html#encoding-the-x-www-form-urlencoded-media-type}
+ */
+function getFormQuerystringProperties(querystring: ReturnType<typeof findQuerystringParameter>): Set<string> {
+  if (!querystring?.form) {
+    return new Set();
+  }
+
+  // The API definition has been dereferenced by now, so there are no `$ref`s to follow.
+  const mediaType = querystring.parameter.content?.[querystring.contentType];
+  const schema = mediaType && 'schema' in mediaType ? mediaType.schema : undefined;
+  if (!schema || typeof schema !== 'object' || !('properties' in schema)) {
+    return new Set();
+  }
+
+  return new Set(Object.keys(schema.properties || {}));
 }
 
 // https://github.com/you-dont-need/You-Dont-Need-Lodash-Underscore#_isempty
@@ -151,6 +173,8 @@ export default async function prepareParams(
 ): Promise<DataForHARWithFiles> {
   let metadataIntersected = false;
   const digestedParameters = digestParameters(operation.getParameters());
+  const querystring = findQuerystringParameter(operation.api, operation.getParameters());
+  const querystringProperties = getFormQuerystringProperties(querystring);
   const jsonSchema = operation.getParametersAsJSONSchema();
 
   /**
@@ -227,6 +251,8 @@ export default async function prepareParams(
 
       const intersection = Object.keys(body as NonNullable<unknown>).filter(value => {
         if (Object.keys(digestedParameters).includes(value)) {
+          return true;
+        } else if (querystringProperties.has(value)) {
           return true;
         } else if (headerParams.has(value)) {
           return true;
@@ -359,6 +385,15 @@ export default async function prepareParams(
           (params.cookie as NonNullable<typeof params.cookie>)[paramName] = value;
           if (metadata?.[paramName]) delete metadata[paramName];
           break;
+        case 'querystring':
+          // A non-form OpenAPI 3.2 `querystring` is a single value supplied under the parameter's
+          // name. `@readme/oas-to-har` reads it from `query[name]`. Form-encoded ones are handled
+          // below.
+          if (querystring && !querystring.form) {
+            (params.query as NonNullable<typeof params.query>)[paramName] = value;
+            if (metadata?.[paramName]) delete metadata[paramName];
+          }
+          break;
         default: // no-op
       }
 
@@ -371,6 +406,27 @@ export default async function prepareParams(
         }
       }
     });
+
+    // An OpenAPI 3.2 form-urlencoded `querystring` is described as one object whose properties
+    // are each sent as their own query parameter, and the generated SDK types expose those
+    // properties at the top level of `metadata`. `@readme/oas-to-har` expects them flat within
+    // `query`, and drops any that a closed schema doesn't declare.
+    if (querystring?.form && typeof metadata === 'object' && !isEmpty(metadata)) {
+      Object.keys(metadata).forEach(key => {
+        if (key in digestedParameters || specialHeaders.includes(key.toLowerCase())) {
+          return;
+        }
+
+        // Undeclared keys are left for form data if this operation also has a form-urlencoded
+        // body, since we can't tell which of the two they were meant for.
+        if (!querystringProperties.has(key) && operation.isFormUrlEncoded()) {
+          return;
+        }
+
+        (params.query as NonNullable<typeof params.query>)[key] = metadata?.[key];
+        delete metadata?.[key];
+      });
+    }
 
     // If there's any leftover metadata that hasn't been moved into form data for this request we
     // need to move it or else it'll get tossed.

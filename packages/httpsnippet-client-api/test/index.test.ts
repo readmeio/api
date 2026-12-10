@@ -1,6 +1,7 @@
 import type { SnippetMock } from './utils.js';
 import type { Request } from '@readme/httpsnippet';
 import type { ClientPlugin } from '@readme/httpsnippet/targets';
+import type { OpenAPIDocument } from 'oas/types';
 
 import { readdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -9,7 +10,9 @@ import path from 'node:path';
 import { addClientPlugin, HTTPSnippet } from '@readme/httpsnippet';
 import readme from '@readme/oas-examples/3.0/json/readme-legacy.json' with { type: 'json' };
 import openapi32Features from '@readme/oas-examples/3.2/json/openapi32-features.json' with { type: 'json' };
+import oasToHar from '@readme/oas-to-har';
 import toBeAValidOpenAPIDefinition from 'jest-expect-openapi';
+import Oas from 'oas';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import plugin from '../src/index.js';
@@ -43,8 +46,14 @@ describe('httpsnippet-client-api', () => {
       link: 'https://npm.im/api',
       description: 'Automatic SDK generation from an OpenAPI definition.',
       extname: '.js',
-      installation: 'npx api install "{packageName}"',
+      installation: expect.any(Function),
     });
+  });
+
+  it('should supply an installation command', async () => {
+    const { har } = await getSnippetDataset('petstore');
+
+    expect(new HTTPSnippet(har).installation('node', 'api')).toStrictEqual(['npx api install "{packageName}"']);
   });
 
   it('should error if no `api` config was supplied', async () => {
@@ -197,6 +206,65 @@ metroTransit.findPetsByStatus({status: 'available', accept: 'application/xml'})
         expect(code).toBe(`import features from '@api/features';
 
 features.queryDocuments({filter: 'quarterly'})
+  .then(({ data }) => console.log(data))
+  .catch(err => console.error(err));`);
+      });
+
+      it('should generate a snippet for a form-urlencoded querystring parameter', () => {
+        const oas = Oas.init(structuredClone(openapi32Features) as OpenAPIDocument);
+        const har = oasToHar(oas, oas.operation('/anything/documents/search', 'get'), {
+          query: { term: 'quarterly', limit: 5 },
+        }).log.entries[0].request;
+
+        const code = new HTTPSnippet(har as Request).convert('node', 'api', {
+          api: {
+            definition: openapi32Features,
+            identifier: 'features',
+            registryURI: '@features/v1.0#17273l2glm9fq4l5',
+          },
+        })[0];
+
+        expect(code).toBe(`import features from '@api/features';
+
+features.searchDocuments({term: 'quarterly', limit: '5'})
+  .then(({ data }) => console.log(data))
+  .catch(err => console.error(err));`);
+      });
+
+      it('should generate a snippet for a non-form querystring parameter', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'querystring', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/search': {
+              get: {
+                operationId: 'search',
+                parameters: [
+                  {
+                    name: 'filter',
+                    in: 'querystring',
+                    content: { 'application/json': { schema: { type: 'object' } } },
+                  },
+                ],
+                responses: { 200: { description: 'OK' } },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument;
+
+        const oas = Oas.init(definition);
+        const har = oasToHar(oas, oas.operation('/search', 'get'), {
+          query: { filter: { term: 'quarterly', tags: ['a', 'b'] } },
+        }).log.entries[0].request;
+
+        const code = new HTTPSnippet(har as Request).convert('node', 'api', {
+          api: { definition, identifier: 'qs', registryURI: '@qs/v1.0#17273l2glm9fq4l5' },
+        })[0];
+
+        expect(code).toBe(`import qs from '@api/qs';
+
+qs.search({filter: {term: 'quarterly', tags: ['a', 'b']}})
   .then(({ data }) => console.log(data))
   .catch(err => console.error(err));`);
       });

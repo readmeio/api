@@ -9,5 +9,6 @@ export type GetFileMetadataParam = FromSchema<typeof schemas.GetFile.metadata>;
 export type LockFileMetadataParam = FromSchema<typeof schemas.LockFile.metadata>;
 export type QueryDocumentsBodyParam = FromSchema<typeof schemas.QueryDocuments.body>;
 export type QueryDocumentsResponse200 = FromSchema<typeof schemas.QueryDocuments.response['200']>;
+export type SearchDocumentsMetadataParam = FromSchema<typeof schemas.SearchDocuments.metadata>;
 export type SearchDocumentsResponse200 = FromSchema<typeof schemas.SearchDocuments.response['200']>;
 export type UploadEventsBodyParam = FromSchema<typeof schemas.UploadEvents.body>;

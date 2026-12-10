@@ -7,7 +7,7 @@ import { CodeBuilder } from '@readme/httpsnippet/helpers/code-builder';
 import camelCase from 'camelcase';
 import { parse as parseContentType } from 'content-type';
 import Oas from 'oas';
-import { matchesMimeType } from 'oas/utils';
+import { findQuerystringParameter, matchesMimeType } from 'oas/utils';
 import { isReservedOrBuiltinsLC } from 'reserved2';
 import stringifyObject from 'stringify-object';
 
@@ -125,9 +125,9 @@ const client: Client<APIOptions> = {
     link: 'https://npm.im/api',
     description: 'Automatic SDK generation from an OpenAPI definition.',
     extname: '.js',
-    installation: 'npx api install "{packageName}"',
+    installation: () => 'npx api install "{packageName}"',
   },
-  convert: ({ cookiesObj, headersObj, postData, queryObj, url, ...source }, options) => {
+  convert: ({ cookiesObj, headersObj, postData, queryObj, rawQuery, url, ...source }, options) => {
     const opts = {
       ...options,
     };
@@ -194,7 +194,26 @@ const client: Client<APIOptions> = {
       }
     }
 
-    let metadata: Record<string, string[] | string> = {};
+    let metadata: Record<string, unknown> = {};
+
+    // A non-form OpenAPI 3.2 `querystring` is the whole query string with no name, so
+    // `@readme/oas-to-har` writes it onto the URL as a raw segment instead of into `queryString`.
+    // The SDK accepts it as metadata under the parameter's name.
+    const querystring = findQuerystringParameter(apiDefinition, operation.getParameters());
+    if (querystring && !querystring.form && rawQuery?.length) {
+      const raw = rawQuery.map(segment => decodeURIComponent(segment)).join('&');
+      let value: unknown = raw;
+      if (matchesMimeType.json(querystring.contentType)) {
+        try {
+          value = JSON.parse(raw);
+        } catch {
+          // Not valid JSON, so we'll pass it along as the string it was sent as.
+        }
+      }
+
+      metadata[querystring.parameter.name] = value;
+    }
+
     Object.keys(queryObj).forEach(param => {
       if (authSources.query.includes(param)) {
         authData.push(buildAuthSnippet(sdkVariable, queryObj[param]));
@@ -323,7 +342,8 @@ const client: Client<APIOptions> = {
           // `multipart/form-data` request then dump it off the snippet. We shouldn't offload that
           // unnecessary bloat of multipart boundaries to the user, instead letting the SDK handle it
           // automatically.
-          if ('content-type' in metadata && metadata['content-type'].indexOf('multipart/form-data') === 0) {
+          const contentType = metadata['content-type'];
+          if (typeof contentType === 'string' && contentType.startsWith('multipart/form-data')) {
             delete metadata['content-type'];
           }
 

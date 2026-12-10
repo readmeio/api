@@ -12,6 +12,7 @@ import readmeLegacy from '@readme/oas-examples/3.0/json/readme-legacy.json' with
 import security from '@readme/oas-examples/3.0/json/security.json' with { type: 'json' };
 import uspto from '@readme/oas-examples/3.0/json/uspto.json' with { type: 'json' };
 import parametersStyleSpec from '@readme/oas-examples/3.1/json/parameters-style.json' with { type: 'json' };
+import openapi32Features from '@readme/oas-examples/3.2/json/openapi32-features.json' with { type: 'json' };
 import Oas from 'oas';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -381,6 +382,54 @@ describe('#prepareParams', () => {
         header: {
           primitive: 'buster',
         },
+      });
+    });
+
+    describe('OpenAPI 3.2 `querystring`', () => {
+      it('should send the properties of a form-urlencoded `querystring` as query parameters', async () => {
+        const spec = await dereferenceAPI(structuredClone(openapi32Features) as unknown as OpenAPIDocument).then(
+          Oas.init,
+        );
+        const operation = spec.operation('/anything/documents/search', 'get');
+
+        // Generated SDKs pass metadata as the lone argument.
+        await expect(prepareParams(operation, { term: 'buster', limit: 5 })).resolves.toStrictEqual({
+          query: { term: 'buster', limit: 5 },
+        });
+
+        await expect(prepareParams(operation, undefined, { term: 'buster' })).resolves.toStrictEqual({
+          query: { term: 'buster' },
+        });
+      });
+
+      it('should send a non-form `querystring` under its parameter name', async () => {
+        const spec = await dereferenceAPI({
+          openapi: '3.2.0',
+          info: { title: 'querystring', version: '1.0.0' },
+          paths: {
+            '/search': {
+              get: {
+                parameters: [
+                  {
+                    name: 'filter',
+                    in: 'querystring',
+                    content: {
+                      'application/json': {
+                        schema: { type: 'object', properties: { term: { type: 'string' } } },
+                      },
+                    },
+                  },
+                ],
+                responses: { 200: { description: 'OK' } },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument).then(Oas.init);
+        const operation = spec.operation('/search', 'get');
+
+        await expect(prepareParams(operation, { filter: { term: 'buster' } })).resolves.toStrictEqual({
+          query: { filter: { term: 'buster' } },
+        });
       });
     });
 

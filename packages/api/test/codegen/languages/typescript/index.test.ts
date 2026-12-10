@@ -280,16 +280,14 @@ describe('typescript', () => {
         expect(sdk).not.toContain('additionalOperations');
       });
 
-      it('does not yet generate a parameter for an OpenAPI 3.2 querystring parameter', async () => {
+      it('should generate a metadata parameter for an OpenAPI 3.2 querystring parameter', async () => {
         const files = await generateOpenAPI32Sdk(openapi32Features as OpenAPIDocument);
         const sdk = files['src/sdk.ts'];
 
-        // `in: querystring` is one content schema for the whole query string. It is not a named
-        // `query` parameter, and `getParametersAsJSONSchema` has no group for it, so the accessor
-        // is generated with no argument. `search` (`term`, `limit`) cannot be passed.
-        expect(sdk).toMatch(/searchDocuments\(\):/);
-        expect(sdk).not.toContain('searchDocuments(metadata');
-        expect(sdk).not.toContain('searchDocuments(body');
+        // A form-urlencoded `in: querystring` schema is the query object, so its properties
+        // (`term`, `limit`) are accepted as metadata and each sent as its own query parameter.
+        expect(sdk).toContain('searchDocuments(metadata?: types.SearchDocumentsMetadataParam)');
+        expect(files['src/schemas/SearchDocuments.ts']).toContain('"term"');
       });
     });
 
