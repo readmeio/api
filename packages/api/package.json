@@ -41,7 +41,7 @@
     "prepack": "npm run build",
     "test": "echo 'Please run tests from the root!' && exit 1",
     "test:smoke": "vitest --config=vitest-smoketest.config.ts",
-    "version": "npm run build:versioned-files && git add schema.json src/packageInfo.ts"
+    "version": "node bin/writePackageInfo.mjs && git add src/packageInfo.ts"
   },
   "dependencies": {
     "@readme/api-core": "8.1.0",
