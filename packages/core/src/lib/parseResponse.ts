@@ -21,7 +21,13 @@ function stripMediaTypeParameters(contentType: string): string {
  * they always were.
  */
 function isDescribedAsSequence(operation: Operation, status: number, mediaType: string): boolean {
-  const response = operation.getResponseByStatusCode(status) || operation.getResponseByStatusCode('default');
+  // Like codegen, a response can be documented under its exact status, a range (`2XX`), or `default`.
+  const range = `${String(status)[0]}XX`;
+  const response =
+    operation.getResponseByStatusCode(status) ||
+    operation.getResponseByStatusCode(range) ||
+    operation.getResponseByStatusCode(range.toLowerCase()) ||
+    operation.getResponseByStatusCode('default');
   if (!response || !('content' in response) || !response.content) {
     return false;
   }

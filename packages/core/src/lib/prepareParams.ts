@@ -488,9 +488,12 @@ export default async function prepareParams(
         // other parameters are skipped.
         if (Object.hasOwn(digestedParameters, key) && digestedParameters[key].in !== 'querystring') {
           return;
-        } else if (specialHeaders.includes(key.toLowerCase()) || headerParams.has(key.toLowerCase())) {
+        } else if (headerParams.has(key.toLowerCase())) {
           // Headers match case-insensitively, so a header supplied in another casing is still a
           // header.
+          return;
+        } else if (specialHeaders.includes(key.toLowerCase()) && !querystringKeys.declared.has(key)) {
+          // `accept` and `authorization` are headers unless the `querystring` declares them.
           return;
         }
 

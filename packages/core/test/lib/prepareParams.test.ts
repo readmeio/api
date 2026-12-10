@@ -754,6 +754,19 @@ describe('#prepareParams', () => {
         });
       });
 
+      it('should send a form `querystring` property named `accept` as a query parameter', async () => {
+        const spec = await querystringSpec({
+          get: {
+            parameters: [formQuerystring({ type: 'object', properties: { accept: { type: 'string' } } })],
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(prepareParams(spec.operation('/search', 'get'), { accept: 'pending' })).resolves.toStrictEqual({
+          query: { accept: 'pending' },
+        });
+      });
+
       it('should not treat an undeclared key as metadata when every composed branch is closed', async () => {
         const spec = await querystringSpec({
           get: {

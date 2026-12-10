@@ -59,6 +59,27 @@ describe('#parseResponse', () => {
       expect(data).toStrictEqual([{ a: 1 }, { a: 2 }]);
     });
 
+    it('should parse a sequence documented under a status range', async () => {
+      const operation = Oas.init({
+        openapi: '3.2.0',
+        info: { title: 'sequences', version: '1.0.0' },
+        paths: {
+          '/events': {
+            get: {
+              responses: { '2XX': { description: 'OK', content: { 'application/jsonl': { itemSchema: item } } } },
+            },
+          },
+        },
+      } as unknown as OpenAPIDocument).operation('/events', 'get');
+
+      const { data } = await parseResponse(
+        new Response('{"a":1}\n{"a":2}\n', { status: 201, headers: { 'Content-Type': 'application/jsonl' } }),
+        operation,
+      );
+
+      expect(data).toStrictEqual([{ a: 1 }, { a: 2 }]);
+    });
+
     it('should return a JSON sequence that has an invalid value as text', async () => {
       const body = '{"a":1}\nnot json\n';
       const operation = operationFor({ 'application/jsonl': { itemSchema: item } });
