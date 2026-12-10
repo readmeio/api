@@ -1,3 +1,5 @@
+import type { OpenAPIDocument, OperationMethod } from 'oas/types';
+
 import assert from 'node:assert';
 
 import { responses as mockResponse } from '@api/test-utils';
@@ -12,7 +14,7 @@ import parametersStyleSpec from '@readme/oas-examples/3.1/json/parameters-style.
 import openapi32Features from '@readme/oas-examples/3.2/json/openapi32-features.json' with { type: 'json' };
 import datauri from 'datauri';
 import nock from 'nock';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import FetchError from '../src/errors/fetchError.js';
 import APICore, { FetchError as FetchErrorFromCore } from '../src/index.js';
@@ -431,6 +433,42 @@ describe('APICore', () => {
         expect(status).toBe(200);
         expect(data).toStrictEqual({ method: 'LOCK' });
       });
+    });
+
+    it('should send a custom method in the case the API definition writes it', async () => {
+      const api = new APICore({
+        openapi: '3.2.0',
+        info: { title: 'custom methods', version: '1.0.0' },
+        servers: [{ url: 'https://httpbin.org' }],
+        paths: {
+          '/files': {
+            additionalOperations: {
+              COPY: { responses: { 200: { description: 'OK' } } },
+              Copy: { responses: { 200: { description: 'OK' } } },
+              purge: { responses: { 200: { description: 'OK' } } },
+            },
+          },
+        },
+      } as unknown as OpenAPIDocument);
+
+      // `nock` uppercases the methods it intercepts, so it can't tell `Copy` from `COPY`.
+      const methods: string[] = [];
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+        methods.push(input instanceof Request ? input.method : init?.method || 'GET');
+        return Promise.resolve(new Response('{}', { headers: { 'content-type': 'application/json' } }));
+      });
+
+      try {
+        await api.fetch('/files', 'COPY' as OperationMethod);
+        await api.fetch('/files', 'Copy' as OperationMethod);
+        await api.fetch('/files', 'purge' as OperationMethod);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+
+      expect(methods).toStrictEqual(['COPY', 'Copy', 'purge']);
+
+      expect(methods).toStrictEqual(['COPY', 'Copy', 'purge']);
     });
   });
 });

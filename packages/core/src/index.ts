@@ -11,6 +11,11 @@ import Oas from 'oas';
 import FetchError from './errors/fetchError.js';
 import { parseResponse, prepareAuth, prepareParams, prepareServer } from './lib/index.js';
 
+/**
+ * The HTTP methods that an OpenAPI Path Item Object has fixed fields for.
+ */
+const FIXED_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
+
 export { FetchError };
 
 export default class APICore {
@@ -112,6 +117,14 @@ export default class APICore {
       }
 
       const har = this.getHARForRequest(operation, data, prepareAuth(this.auth, operation));
+
+      // `@readme/oas-to-har` uppercases the method, but a custom OpenAPI 3.2 method is
+      // case-sensitive and has to be sent exactly as the API definition writes it (`Copy` and
+      // `COPY` can be two different operations).
+      const request = har.log?.entries?.[0]?.request;
+      if (request && !FIXED_METHODS.includes(operation.method.toLowerCase())) {
+        request.method = operation.method;
+      }
 
       let timeoutSignal: NodeJS.Timeout;
       const init: RequestInit = { ...this.config.init };
