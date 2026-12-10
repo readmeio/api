@@ -601,6 +601,30 @@ qs.search({q: 'a=b&c'})
         expect(code).toContain("qs.search({tags: ['a']})");
       });
 
+      it('should give a custom method with no usable characters a valid accessor', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'custom', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: { '/': { additionalOperations: { '*': { responses: { 200: { description: 'OK' } } } } } },
+        } as unknown as OpenAPIDocument;
+
+        const code = new HTTPSnippet({
+          bodySize: 0,
+          cookies: [],
+          headers: [],
+          headersSize: 0,
+          httpVersion: 'HTTP/1.1',
+          method: '*',
+          queryString: [],
+          url: 'https://httpbin.org/',
+        } as Request).convert('node', 'api', {
+          api: { definition, identifier: 'custom', registryURI: '@custom/v1.0#17273l2glm9fq4l5' },
+        })[0];
+
+        expect(code).toContain('custom.operation()');
+      });
+
       it('should tell apart custom methods that differ only in case', () => {
         const definition = {
           openapi: '3.2.0',

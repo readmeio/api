@@ -67,6 +67,10 @@ describe('ts codegen utils', () => {
     it('should prefix an accessor that starts with a number', () => {
       expect(toAccessor('2fa-check')).toBe('_2faCheck');
     });
+
+    it('should fall back to `operation` when nothing usable is left', () => {
+      expect(toAccessor('*')).toBe('operation');
+    });
   });
 
   describe('#getOperationAccessors', () => {
@@ -85,6 +89,21 @@ describe('ts codegen utils', () => {
         'M-SEARCH /devices': 'mSearchDevices',
         'get /other': 'mSearchDevices2',
         'get /third': 'mSearchDevices3',
+      });
+    });
+  });
+
+  describe('#getOperationAccessors (symbol-only methods)', () => {
+    it('should give custom methods with no usable characters a valid name', () => {
+      const oas = Oas.init({
+        openapi: '3.2.0',
+        info: { title: 'custom', version: '1.0.0' },
+        paths: { '/': { additionalOperations: { '*': { responses: {} }, '!': { responses: {} } } } },
+      } as unknown as OpenAPIDocument);
+
+      expect(Object.fromEntries(getOperationAccessors(oas))).toStrictEqual({
+        '* /': 'operation',
+        '! /': 'operation2',
       });
     });
   });

@@ -200,6 +200,11 @@ export function generateTypeName(...parts: string[]) {
  */
 export function toAccessor(operationId: string): string {
   const accessor = operationId.replace(/[^\w$]+(.)?/g, (_, char?: string) => (char ? char.toUpperCase() : ''));
+  if (!accessor) {
+    // An ID made of nothing but symbols, like a custom `*` method on `/`, leaves nothing to use.
+    return 'operation';
+  }
+
   return /^\d/.test(accessor) ? `_${accessor}` : accessor;
 }
 
