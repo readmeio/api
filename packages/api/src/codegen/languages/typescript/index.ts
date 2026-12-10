@@ -69,15 +69,15 @@ interface OperationTypeHousing {
  * And because our TypeScript type name generator properly ignores `:`, this is safe to prepend to
  * all generated type names.
  */
+const REF_PLACEHOLDER = '::convert::';
+const REF_PLACEHOLDER_REGEX = /"::convert::([a-zA-Z_$\\d]*)"/g;
+
 /**
  * Media types for a sequence of JSON values, which `@readme/api-core` returns as an array.
  *
  * @note This regex also exists in `@readme/api-core`.
  */
 const JSON_SEQUENCE_MEDIA_TYPE = /^application\/(jsonl|x-ndjson|json-seq)$|\+(jsonl|json-seq)$/i;
-
-const REF_PLACEHOLDER = '::convert::';
-const REF_PLACEHOLDER_REGEX = /"::convert::([a-zA-Z_$\\d]*)"/g;
 
 /**
  * Whether a response's media type (parameters and all) is a sequence of JSON values.
