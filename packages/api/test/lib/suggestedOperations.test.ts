@@ -1,4 +1,4 @@
-import type { OpenAPIDocument } from 'oas/types';
+import type { HttpMethods, OpenAPIDocument } from 'oas/types';
 
 import { dereferenceAPI } from '@api/test-utils';
 import petstore from '@readme/oas-examples/3.0/json/petstore.json' with { type: 'json' };
@@ -90,5 +90,27 @@ describe('#buildCodeSnippetForOperation', () => {
 
     expect(snippet).toContain('qs.search({filter: {a: 1}})');
     expect(snippet).not.toContain('.server(');
+  });
+
+  it('should build a snippet for the right custom method when two differ only in case', async () => {
+    const spec = await dereferenceAPI({
+      openapi: '3.2.0',
+      info: { title: 'custom', version: '1.0.0' },
+      servers: [{ url: 'https://httpbin.org' }],
+      paths: {
+        '/files': {
+          additionalOperations: {
+            COPY: { operationId: 'copyFile', responses: { 200: { description: 'OK' } } },
+            Copy: { operationId: 'copyFileLegacy', responses: { 200: { description: 'OK' } } },
+          },
+        },
+      },
+    } as unknown as OpenAPIDocument).then(Oas.init);
+
+    const snippet = await buildCodeSnippetForOperation(spec, spec.operation('/files', 'Copy' as HttpMethods), {
+      identifier: 'custom',
+    });
+
+    expect(snippet).toContain('custom.copyFileLegacy()');
   });
 });

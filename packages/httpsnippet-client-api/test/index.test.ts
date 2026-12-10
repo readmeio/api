@@ -564,6 +564,55 @@ qs.search({q: 'a=b&c'})
         expect(code).toContain('custom.purgeFiles2()');
       });
 
+      it('should decode object values for schemas that describe an object without `type: object`', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'querystring', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/search': {
+              get: {
+                operationId: 'search',
+                parameters: [
+                  {
+                    name: 'search',
+                    in: 'querystring',
+                    content: {
+                      'application/x-www-form-urlencoded': {
+                        schema: {
+                          type: 'object',
+                          properties: {
+                            nullable: { type: ['object', 'null'] },
+                            untyped: { properties: { a: { type: 'integer' } } },
+                            composed: { oneOf: [{ type: 'string' }, { type: 'object' }] },
+                            list: { type: 'array', items: { type: ['object', 'null'] } },
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+                responses: { 200: { description: 'OK' } },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument;
+
+        const oas = Oas.init(structuredClone(definition));
+        const har = oasToHar(oas, oas.operation('/search', 'get'), {
+          query: { nullable: { a: 1 }, untyped: { a: 1 }, composed: { a: 1 }, list: [{ a: 1 }] },
+        }).log.entries[0].request;
+
+        const code = new HTTPSnippet(har as Request).convert('node', 'api', {
+          api: { definition, identifier: 'qs', registryURI: '@qs/v1.0#17273l2glm9fq4l5' },
+        })[0];
+
+        expect(code).toContain('nullable: {a: 1}');
+        expect(code).toContain('untyped: {a: 1}');
+        expect(code).toContain('composed: {a: 1}');
+        expect(code).toContain('list: [{a: 1}]');
+      });
+
       it('should keep a single-item array with a JSON `contentType` as an array', () => {
         const definition = {
           openapi: '3.2.0',

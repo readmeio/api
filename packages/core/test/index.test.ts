@@ -435,6 +435,26 @@ describe('APICore', () => {
       });
     });
 
+    it('should build a HAR with a custom method in the case the API definition writes it', () => {
+      const api = new APICore({
+        openapi: '3.2.0',
+        info: { title: 'custom methods', version: '1.0.0' },
+        servers: [{ url: 'https://httpbin.org' }],
+        paths: {
+          '/files': {
+            get: { responses: { 200: { description: 'OK' } } },
+            additionalOperations: { Copy: { responses: { 200: { description: 'OK' } } } },
+          },
+        },
+      } as unknown as OpenAPIDocument);
+      const { spec } = api;
+
+      expect(
+        api.getHARForRequest(spec.operation('/files', 'Copy' as OperationMethod), {}, {}).log.entries[0].request.method,
+      ).toBe('Copy');
+      expect(api.getHARForRequest(spec.operation('/files', 'get'), {}, {}).log.entries[0].request.method).toBe('GET');
+    });
+
     it('should send a custom method in the case the API definition writes it', async () => {
       const api = new APICore({
         openapi: '3.2.0',

@@ -95,7 +95,17 @@ export default class APICore {
       ];
     };
   } {
-    return oasToHar(this.spec, operation, data, auth);
+    const har = oasToHar(this.spec, operation, data, auth);
+
+    // `@readme/oas-to-har` uppercases the method, but a custom OpenAPI 3.2 method is case-sensitive
+    // and has to be sent exactly as the API definition writes it (`Copy` and `COPY` can be two
+    // different operations).
+    const request = har.log?.entries?.[0]?.request;
+    if (request && !FIXED_METHODS.includes(operation.method.toLowerCase())) {
+      request.method = operation.method;
+    }
+
+    return har;
   }
 
   async fetchOperation<HTTPStatus extends number = number>(
@@ -117,14 +127,6 @@ export default class APICore {
       }
 
       const har = this.getHARForRequest(operation, data, prepareAuth(this.auth, operation));
-
-      // `@readme/oas-to-har` uppercases the method, but a custom OpenAPI 3.2 method is
-      // case-sensitive and has to be sent exactly as the API definition writes it (`Copy` and
-      // `COPY` can be two different operations).
-      const request = har.log?.entries?.[0]?.request;
-      if (request && !FIXED_METHODS.includes(operation.method.toLowerCase())) {
-        request.method = operation.method;
-      }
 
       let timeoutSignal: NodeJS.Timeout;
       const init: RequestInit = { ...this.config.init };

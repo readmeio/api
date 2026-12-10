@@ -107,6 +107,33 @@ function parseJSONQueryValue(value: string): unknown {
 }
 
 /**
+ * Whether a schema's `type` is, or includes, the given type.
+ */
+function hasType(schema: SchemaObject | undefined, type: string): boolean {
+  if (!schema) return false;
+  return Array.isArray(schema.type) ? schema.type.includes(type as never) : schema.type === type;
+}
+
+/**
+ * Whether a schema can describe an object, which `@readme/oas-to-har` JSON-encodes in a form
+ * `querystring`. That's `type: object` (alone or among others), an untyped schema with `properties`,
+ * or a composed schema with a branch that does.
+ */
+function describesObject(node: unknown, definition: OpenAPIDocument, seen = new Set<unknown>()): boolean {
+  const schema = dereferenceRef(node, definition) as SchemaObject | undefined;
+  if (!schema || typeof schema !== 'object' || seen.has(schema)) return false;
+  seen.add(schema);
+
+  if (hasType(schema, 'object') || (schema.type === undefined && schema.properties)) {
+    return true;
+  }
+
+  return [schema.allOf, schema.anyOf, schema.oneOf].some(
+    branches => Array.isArray(branches) && branches.some(branch => describesObject(branch, definition, seen)),
+  );
+}
+
+/**
  * Turn the HAR query values for an OpenAPI 3.2 form-urlencoded `querystring` back into what the
  * SDK accepts for its properties. `@readme/oas-to-har` percent-encodes every value, JSON-encodes
  * objects (including objects in arrays) and properties with a JSON `contentType`, repeats keys for
@@ -166,14 +193,14 @@ function decodeFormQuerystring(
     const items = dereferenceRef(schema.items, definition) as SchemaObject | undefined;
     const isJSON =
       matchesMimeType.json(encoding[name]?.contentType || '') ||
-      schema.type === 'object' ||
-      (schema.type === 'array' && items?.type === 'object');
+      describesObject(schema, definition) ||
+      (hasType(schema, 'array') && describesObject(items, definition));
 
     const parse = (v: string) => (isJSON ? parseJSONQueryValue(decodeQueryValue(v)) : decodeQueryValue(v));
 
     if (Array.isArray(value)) {
       decoded[name] = value.map(parse);
-    } else if (schema.type === 'array') {
+    } else if (hasType(schema, 'array')) {
       // Arrays repeat their key, even with a JSON `contentType` (each item is encoded on its own),
       // so one with a single item looks like any other value.
       decoded[name] = [parse(value)];
