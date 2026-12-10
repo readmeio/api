@@ -69,7 +69,8 @@ function getFormQuerystringKeys(querystring: ReturnType<typeof findQuerystringPa
   const mediaType = querystring.parameter.content?.[querystring.contentType];
   const schema = mediaType && 'schema' in mediaType ? mediaType.schema : undefined;
   if (!schema || typeof schema !== 'object') {
-    keys.open = true;
+    // Without a schema there's no parameter JSON Schema either, so we never get this far with any
+    // metadata to sort.
     return keys;
   }
 
@@ -210,7 +211,10 @@ export default async function prepareParams(
   const digestedParameters = digestParameters(operation.getParameters());
   const querystring = findQuerystringParameter(operation.api, operation.getParameters());
   const querystringKeys = getFormQuerystringKeys(querystring);
-  const jsonSchema = operation.getParametersAsJSONSchema();
+  // An OpenAPI 3.2 `querystring` whose content has no schema gives an empty list here rather than
+  // `null`, and there's nothing in it for us to work with either way.
+  const parametersAsJSONSchema = operation.getParametersAsJSONSchema();
+  const jsonSchema = parametersAsJSONSchema?.length ? parametersAsJSONSchema : null;
 
   /**
    * It might be common for somebody to run `sdk.findPetsByStatus({ status: 'available' }, {})`, in

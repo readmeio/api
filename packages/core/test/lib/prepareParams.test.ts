@@ -498,6 +498,133 @@ describe('#prepareParams', () => {
         });
       });
 
+      it('should treat a lone argument as a body when an open form `querystring` sits next to a request body', async () => {
+        const spec = await querystringSpec({
+          post: {
+            parameters: [formQuerystring({ type: 'object', additionalProperties: { type: 'string' } })],
+            requestBody: { content: { 'application/json': { schema: { type: 'object' } } } },
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(prepareParams(spec.operation('/search', 'post'), { foo: 'bar' })).resolves.toStrictEqual({
+          body: { foo: 'bar' },
+        });
+      });
+
+      it('should leave undeclared metadata for form data when there is also a form-urlencoded body', async () => {
+        const spec = await querystringSpec({
+          post: {
+            parameters: [formQuerystring({ type: 'object', properties: { term: { type: 'string' } } })],
+            requestBody: {
+              content: {
+                'application/x-www-form-urlencoded': {
+                  schema: { type: 'object', properties: { name: { type: 'string' }, extra: { type: 'string' } } },
+                },
+              },
+            },
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(
+          prepareParams(spec.operation('/search', 'post'), { name: 'buster' }, { term: 'a', extra: 'x' }),
+        ).resolves.toStrictEqual({
+          formData: { name: 'buster', extra: 'x' },
+          query: { term: 'a' },
+        });
+      });
+
+      it('should treat keys that `patternProperties` allows as metadata', async () => {
+        const spec = await querystringSpec({
+          get: {
+            parameters: [
+              formQuerystring({
+                type: 'object',
+                patternProperties: { '^x-': { type: 'string' } },
+                additionalProperties: false,
+              }),
+            ],
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(prepareParams(spec.operation('/search', 'get'), { 'x-foo': 'bar' })).resolves.toStrictEqual({
+          query: { 'x-foo': 'bar' },
+        });
+      });
+
+      it('should treat a composed form `querystring` with one open branch as open', async () => {
+        const spec = await querystringSpec({
+          get: {
+            parameters: [
+              formQuerystring({
+                anyOf: [
+                  { type: 'object', properties: { term: { type: 'string' } }, additionalProperties: false },
+                  { type: 'object', additionalProperties: { type: 'string' } },
+                ],
+              }),
+            ],
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(prepareParams(spec.operation('/search', 'get'), { foo: 'bar' })).resolves.toStrictEqual({
+          query: { foo: 'bar' },
+        });
+      });
+
+      it('should not treat an undeclared key as metadata when every composed branch is closed', async () => {
+        const spec = await querystringSpec({
+          get: {
+            parameters: [
+              formQuerystring({
+                allOf: [{ type: 'object', properties: { term: { type: 'string' } }, additionalProperties: false }],
+              }),
+            ],
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(prepareParams(spec.operation('/search', 'get'), { foo: 'bar' })).resolves.toStrictEqual({});
+      });
+
+      it('should reject metadata for a form `querystring` with no schema', async () => {
+        const spec = await querystringSpec({
+          get: {
+            parameters: [{ name: 'search', in: 'querystring', content: { 'application/x-www-form-urlencoded': {} } }],
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+        const operation = spec.operation('/search', 'get');
+
+        await expect(prepareParams(operation)).resolves.toStrictEqual({});
+        await expect(prepareParams(operation, { foo: 'bar' })).rejects.toThrow(
+          "You supplied metadata and/or body data for this operation but it doesn't have any documented parameters",
+        );
+      });
+
+      it('should not send metadata for another parameter as a form `querystring` key', async () => {
+        const spec = await querystringSpec({
+          get: {
+            parameters: [
+              { name: 'session', in: 'cookie', schema: { type: 'string' } },
+              formQuerystring({ type: 'object', properties: { term: { type: 'string' } } }),
+            ],
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        // A falsy cookie value stays in metadata after it's placed, so the `querystring` pass has to
+        // know to skip it.
+        await expect(
+          prepareParams(spec.operation('/search', 'get'), { term: 'a', session: '' }),
+        ).resolves.toStrictEqual({
+          cookie: { session: '' },
+          query: { term: 'a' },
+        });
+      });
+
       it('should not also send a falsy non-form `querystring` value as form data', async () => {
         const spec = await querystringSpec({
           post: {
