@@ -33,7 +33,7 @@ import { PACKAGE_VERSION } from '../../../packageInfo.js';
 import Storage from '../../../storage.js';
 import CodeGenerator from '../../codegenerator.js';
 
-import { docblockEscape, generateTypeName, jsonPointerToPath, wordWrap } from './util.js';
+import { docblockEscape, generateTypeName, jsonPointerToPath, toAccessor, wordWrap } from './util.js';
 
 interface OperationTypeHousing {
   operation: Operation;
@@ -1063,11 +1063,13 @@ Generated at ${createdAt}
 
     Object.values(this.spec.getPaths()).forEach(ops => {
       Object.values(ops).forEach(operation => {
-        const operationId = operation.getOperationId({
-          // This `camelCase` option will clean up any weird characters that might be present in
-          // the `operationId` so as we don't break TS compilation with an invalid method accessor.
-          camelCase: true,
-        });
+        const operationId = toAccessor(
+          operation.getOperationId({
+            // This `camelCase` option will clean up any weird characters that might be present in
+            // the `operationId` so as we don't break TS compilation with an invalid method accessor.
+            camelCase: true,
+          }),
+        );
 
         operations[operationId] = {
           types: {

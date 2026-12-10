@@ -4,6 +4,7 @@ import {
   docblockEscape,
   generateTypeName,
   jsonPointerToPath,
+  toAccessor,
   wordWrap,
 } from '../../../../src/codegen/languages/typescript/util.js';
 
@@ -45,6 +46,22 @@ describe('ts codegen utils', () => {
       expect(generateTypeName('delete')).toBe('$Delete');
       expect(generateTypeName('let')).toBe('$Let');
       expect(generateTypeName('new')).toBe('$New');
+    });
+  });
+
+  describe('#toAccessor', () => {
+    it('should leave a valid accessor alone', () => {
+      expect(toAccessor('getPetById')).toBe('getPetById');
+      expect(toAccessor('get_pet$')).toBe('get_pet$');
+    });
+
+    it('should camel-case across characters that cannot be in an identifier', () => {
+      expect(toAccessor('m-searchDevices')).toBe('mSearchDevices');
+      expect(toAccessor('x.y--z')).toBe('xYZ');
+    });
+
+    it('should prefix an accessor that starts with a number', () => {
+      expect(toAccessor('2fa-check')).toBe('_2faCheck');
     });
   });
 

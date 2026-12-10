@@ -269,6 +269,76 @@ qs.search({filter: {term: 'quarterly', tags: ['a', 'b']}})
   .catch(err => console.error(err));`);
       });
 
+      it('should show a raw querystring segment that cannot be decoded as it was sent', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'querystring', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/search': {
+              get: {
+                operationId: 'search',
+                parameters: [
+                  { name: 'q', in: 'querystring', content: { 'text/plain': { schema: { type: 'string' } } } },
+                ],
+                responses: { 200: { description: 'OK' } },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument;
+
+        const har = {
+          bodySize: 0,
+          cookies: [],
+          headers: [],
+          headersSize: 0,
+          httpVersion: 'HTTP/1.1',
+          method: 'GET',
+          queryString: [],
+          url: 'https://httpbin.org/search?50%off',
+        };
+
+        const code = new HTTPSnippet(har as Request).convert('node', 'api', {
+          api: { definition, identifier: 'qs', registryURI: '@qs/v1.0#17273l2glm9fq4l5' },
+        })[0];
+
+        expect(code).toBe(`import qs from '@api/qs';
+
+qs.search({q: '50%off'})
+  .then(({ data }) => console.log(data))
+  .catch(err => console.error(err));`);
+      });
+
+      it('should generate a valid accessor for a custom method with a hyphen', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'custom', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/devices': {
+              additionalOperations: { 'M-SEARCH': { responses: { 200: { description: 'OK' } } } },
+            },
+          },
+        } as unknown as OpenAPIDocument;
+
+        const har = {
+          bodySize: 0,
+          cookies: [],
+          headers: [],
+          headersSize: 0,
+          httpVersion: 'HTTP/1.1',
+          method: 'M-SEARCH',
+          queryString: [],
+          url: 'https://httpbin.org/devices',
+        };
+
+        const code = new HTTPSnippet(har as Request).convert('node', 'api', {
+          api: { definition, identifier: 'custom', registryURI: '@custom/v1.0#17273l2glm9fq4l5' },
+        })[0];
+
+        expect(code).toContain('custom.mSearchDevices()');
+      });
+
       it('should generate a snippet for an additionalOperations method', () => {
         const har = {
           bodySize: 0,

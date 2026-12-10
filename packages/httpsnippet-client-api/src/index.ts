@@ -20,6 +20,18 @@ import stringifyObject from 'stringify-object';
 const registryUUIDRegex = /^@(?<project>[a-zA-Z0-9-_]+)(\/?(?<version>.+))?#(?<uuid>[a-z0-9]+)$/;
 
 /**
+ * Turn an operation ID into a valid JS method name. `oas` camel-cases the path of a generated ID
+ * but prefixes the raw HTTP method, so an OpenAPI 3.2 custom method like `M-SEARCH` comes back as
+ * `m-searchDevices`. This camel-cases across any character that can't be in an identifier.
+ *
+ * @note This function also exists in `api/codegen/languages/typescript`.
+ */
+function toAccessor(operationId: string): string {
+  const accessor = operationId.replace(/[^\w$]+(.)?/g, (_, char?: string) => (char ? char.toUpperCase() : ''));
+  return /^\d/.test(accessor) ? `_${accessor}` : accessor;
+}
+
+/**
  * @note This function also exists in `api/fetcher`.
  */
 function getProjectPrefixFromRegistryUUID(uri: string): string | undefined {
@@ -201,7 +213,16 @@ const client: Client<APIOptions> = {
     // The SDK accepts it as metadata under the parameter's name.
     const querystring = findQuerystringParameter(apiDefinition, operation.getParameters());
     if (querystring && !querystring.form && rawQuery?.length) {
-      const raw = rawQuery.map(segment => decodeURIComponent(segment)).join('&');
+      const raw = rawQuery
+        .map(segment => {
+          try {
+            return decodeURIComponent(segment);
+          } catch {
+            // A malformed escape like `50%off` can't be decoded, so we show it as it was sent.
+            return segment;
+          }
+        })
+        .join('&');
       let value: unknown = raw;
       if (matchesMimeType.json(querystring.contentType)) {
         try {
@@ -365,7 +386,7 @@ const client: Client<APIOptions> = {
 
     const args = [];
 
-    const accessor = operation.getOperationId({ camelCase: true });
+    const accessor = toAccessor(operation.getOperationId({ camelCase: true }));
 
     // If we're going to be rendering out body params and metadata we should cut their character
     // limit in half because we'll be rendering them in their own lines.

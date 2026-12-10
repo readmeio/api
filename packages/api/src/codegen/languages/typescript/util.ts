@@ -187,3 +187,15 @@ export function generateTypeName(...parts: string[]) {
 
   return toSafeString(str);
 }
+
+/**
+ * Turn an operation ID into a valid JS method name. `oas` camel-cases the path of a generated ID
+ * but prefixes the raw HTTP method, so an OpenAPI 3.2 custom method like `M-SEARCH` comes back as
+ * `m-searchDevices`. This camel-cases across any character that can't be in an identifier.
+ *
+ * @note This function also exists in `httpsnippet-client-api`.
+ */
+export function toAccessor(operationId: string): string {
+  const accessor = operationId.replace(/[^\w$]+(.)?/g, (_, char?: string) => (char ? char.toUpperCase() : ''));
+  return /^\d/.test(accessor) ? `_${accessor}` : accessor;
+}

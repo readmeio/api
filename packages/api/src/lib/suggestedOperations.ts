@@ -95,6 +95,12 @@ export async function buildCodeSnippetForOperation(oas: Oas, operation: Operatio
     return false;
   }
 
+  // `@readme/httpsnippet` hands clients the URL without its query string, and the query
+  // segments with no `=` (an OpenAPI 3.2 non-form `querystring`, which `@readme/oas-to-har`
+  // writes onto the URL) separately as `rawQuery`.
+  const [url, search = ''] = har.url.split('#')[0].split('?');
+  const rawQuery = search.split('&').filter(segment => segment && !segment.includes('='));
+
   const snippet = apiSnippetPlugin.client.convert(
     {
       ...har,
@@ -106,9 +112,8 @@ export async function buildCodeSnippetForOperation(oas: Oas, operation: Operatio
         text: '',
       },
       queryObj: har.queryString.reduce((acc, { name, value }) => ({ ...acc, [name]: value }), {}),
-      // We don't supply any parameters here, so there's no OpenAPI 3.2 `querystring` on the URL.
-      rawQuery: [],
-      url: har.url,
+      rawQuery,
+      url,
 
       // These aren't used in `httpsnippet-client-api` so we don't need to bother hooking them up.
       allHeaders: {} as never,

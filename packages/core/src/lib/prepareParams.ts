@@ -40,25 +40,60 @@ function digestParameters(parameters: ParameterObject[]): Record<string, Paramet
   }, {});
 }
 
+interface FormQuerystringKeys {
+  /**
+   * Property names the schema declares, including those in `allOf`, `anyOf` and `oneOf` branches.
+   */
+  declared: Set<string>;
+
+  /**
+   * Whether the schema accepts keys it doesn't declare, through `additionalProperties`,
+   * `patternProperties` or by leaving `additionalProperties` unset.
+   */
+  open: boolean;
+}
+
 /**
- * The properties that an OpenAPI 3.2 form-urlencoded `querystring` parameter declares. Each is
- * sent as its own query parameter, so we accept them as top-level `metadata` keys.
+ * The keys that an OpenAPI 3.2 form-urlencoded `querystring` parameter accepts. Each is sent as
+ * its own query parameter, so we accept them as top-level `metadata` keys.
  *
  * @see {@link https://spec.openapis.org/oas/v3.2.0.html#encoding-the-x-www-form-urlencoded-media-type}
  */
-function getFormQuerystringProperties(querystring: ReturnType<typeof findQuerystringParameter>): Set<string> {
+function getFormQuerystringKeys(querystring: ReturnType<typeof findQuerystringParameter>): FormQuerystringKeys {
+  const keys: FormQuerystringKeys = { declared: new Set(), open: false };
   if (!querystring?.form) {
-    return new Set();
+    return keys;
   }
 
   // The API definition has been dereferenced by now, so there are no `$ref`s to follow.
   const mediaType = querystring.parameter.content?.[querystring.contentType];
   const schema = mediaType && 'schema' in mediaType ? mediaType.schema : undefined;
-  if (!schema || typeof schema !== 'object' || !('properties' in schema)) {
-    return new Set();
+  if (!schema || typeof schema !== 'object') {
+    keys.open = true;
+    return keys;
   }
 
-  return new Set(Object.keys(schema.properties || {}));
+  const visit = (node: unknown) => {
+    if (!node || typeof node !== 'object') return;
+    const s = node as Record<string, any>;
+
+    if (s.properties && typeof s.properties === 'object') {
+      Object.keys(s.properties).forEach(name => keys.declared.add(name));
+    }
+
+    const composed = ['allOf', 'anyOf', 'oneOf'].flatMap(k => (Array.isArray(s[k]) ? s[k] : []));
+    composed.forEach(visit);
+
+    if (s.patternProperties || s.additionalProperties !== false) {
+      // An `allOf`/`anyOf`/`oneOf` wrapper with no keywords of its own describes its branches,
+      // so it's only open if one of them is.
+      const isWrapper = composed.length > 0 && !s.properties && s.additionalProperties === undefined;
+      if (!isWrapper) keys.open = true;
+    }
+  };
+
+  visit(schema);
+  return keys;
 }
 
 // https://github.com/you-dont-need/You-Dont-Need-Lodash-Underscore#_isempty
@@ -174,7 +209,7 @@ export default async function prepareParams(
   let metadataIntersected = false;
   const digestedParameters = digestParameters(operation.getParameters());
   const querystring = findQuerystringParameter(operation.api, operation.getParameters());
-  const querystringProperties = getFormQuerystringProperties(querystring);
+  const querystringKeys = getFormQuerystringKeys(querystring);
   const jsonSchema = operation.getParametersAsJSONSchema();
 
   /**
@@ -252,7 +287,11 @@ export default async function prepareParams(
       const intersection = Object.keys(body as NonNullable<unknown>).filter(value => {
         if (Object.keys(digestedParameters).includes(value)) {
           return true;
-        } else if (querystringProperties.has(value)) {
+        } else if (querystringKeys.declared.has(value)) {
+          return true;
+        } else if (querystringKeys.open && !operation.hasRequestBody()) {
+          // With no request body to go to, a key that an open form `querystring` accepts can
+          // only be metadata.
           return true;
         } else if (headerParams.has(value)) {
           return true;
@@ -391,7 +430,7 @@ export default async function prepareParams(
           // below.
           if (querystring && !querystring.form) {
             (params.query as NonNullable<typeof params.query>)[paramName] = value;
-            if (metadata?.[paramName]) delete metadata[paramName];
+            if (metadata && paramName in metadata) delete metadata[paramName];
           }
           break;
         default: // no-op
@@ -412,14 +451,26 @@ export default async function prepareParams(
     // properties at the top level of `metadata`. `@readme/oas-to-har` expects them flat within
     // `query`, and drops any that a closed schema doesn't declare.
     if (querystring?.form && typeof metadata === 'object' && !isEmpty(metadata)) {
+      const headerParams = new Set(
+        Object.values(digestedParameters)
+          .filter(param => param.in === 'header')
+          .map(param => param.name.toLowerCase()),
+      );
+
       Object.keys(metadata).forEach(key => {
-        if (key in digestedParameters || specialHeaders.includes(key.toLowerCase())) {
+        // A property can share its name with the `querystring` parameter itself, so only keys for
+        // other parameters are skipped.
+        if (key in digestedParameters && digestedParameters[key].in !== 'querystring') {
+          return;
+        } else if (specialHeaders.includes(key.toLowerCase()) || headerParams.has(key.toLowerCase())) {
+          // Headers match case-insensitively, so a header supplied in another casing is still a
+          // header.
           return;
         }
 
         // Undeclared keys are left for form data if this operation also has a form-urlencoded
         // body, since we can't tell which of the two they were meant for.
-        if (!querystringProperties.has(key) && operation.isFormUrlEncoded()) {
+        if (!querystringKeys.declared.has(key) && operation.isFormUrlEncoded()) {
           return;
         }
 

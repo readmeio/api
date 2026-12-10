@@ -18,6 +18,18 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import prepareParams from '../../src/lib/prepareParams.js';
 
+function querystringSpec(operation: Record<string, unknown>) {
+  return dereferenceAPI({
+    openapi: '3.2.0',
+    info: { title: 'querystring', version: '1.0.0' },
+    paths: { '/search': { ...operation } },
+  } as unknown as OpenAPIDocument).then(Oas.init);
+}
+
+function formQuerystring(schema: Record<string, unknown>, name = 'search') {
+  return { name, in: 'querystring', content: { 'application/x-www-form-urlencoded': { schema } } };
+}
+
 describe('#prepareParams', () => {
   let fileUploads: Oas;
   let readmeSpec: Oas;
@@ -429,6 +441,104 @@ describe('#prepareParams', () => {
 
         await expect(prepareParams(operation, { filter: { term: 'buster' } })).resolves.toStrictEqual({
           query: { filter: { term: 'buster' } },
+        });
+      });
+    });
+
+    describe('OpenAPI 3.2 `querystring` edge cases', () => {
+      it('should treat keys that an open form `querystring` allows as metadata', async () => {
+        const spec = await querystringSpec({
+          get: {
+            parameters: [formQuerystring({ type: 'object', additionalProperties: { type: 'string' } })],
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(prepareParams(spec.operation('/search', 'get'), { foo: 'bar' })).resolves.toStrictEqual({
+          query: { foo: 'bar' },
+        });
+      });
+
+      it('should treat properties from composed form `querystring` schemas as metadata', async () => {
+        const spec = await querystringSpec({
+          get: {
+            parameters: [
+              formQuerystring({
+                allOf: [
+                  { type: 'object', properties: { term: { type: 'string' } }, additionalProperties: false },
+                  { type: 'object', properties: { page: { type: 'integer' } }, additionalProperties: false },
+                ],
+              }),
+            ],
+            requestBody: { content: { 'application/json': { schema: { type: 'object' } } } },
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(prepareParams(spec.operation('/search', 'get'), { term: 'a', page: 2 })).resolves.toStrictEqual({
+          query: { term: 'a', page: 2 },
+        });
+      });
+
+      it("should send a form `querystring` property that shares the parameter's name", async () => {
+        const spec = await querystringSpec({
+          get: {
+            parameters: [
+              formQuerystring(
+                { type: 'object', properties: { q: { type: 'string' }, page: { type: 'integer' } } },
+                'q',
+              ),
+            ],
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(prepareParams(spec.operation('/search', 'get'), { q: 'x', page: 2 })).resolves.toStrictEqual({
+          query: { q: 'x', page: 2 },
+        });
+      });
+
+      it('should not also send a falsy non-form `querystring` value as form data', async () => {
+        const spec = await querystringSpec({
+          post: {
+            parameters: [
+              { name: 'token', in: 'querystring', content: { 'text/plain': { schema: { type: 'string' } } } },
+            ],
+            requestBody: {
+              content: {
+                'application/x-www-form-urlencoded': {
+                  schema: { type: 'object', properties: { name: { type: 'string' } } },
+                },
+              },
+            },
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(
+          prepareParams(spec.operation('/search', 'post'), { name: 'buster' }, { token: '' }),
+        ).resolves.toStrictEqual({
+          formData: { name: 'buster' },
+          query: { token: '' },
+        });
+      });
+
+      it('should not send a header supplied in another casing as a form `querystring` key', async () => {
+        const spec = await querystringSpec({
+          get: {
+            parameters: [
+              { name: 'X-Dry-Run', in: 'header', schema: { type: 'string' } },
+              formQuerystring({ type: 'object', properties: { term: { type: 'string' } } }),
+            ],
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(
+          prepareParams(spec.operation('/search', 'get'), { term: 'a', 'x-dry-run': '' }),
+        ).resolves.toStrictEqual({
+          header: { 'x-dry-run': '' },
+          query: { term: 'a' },
         });
       });
     });
