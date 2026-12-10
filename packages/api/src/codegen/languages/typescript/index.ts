@@ -74,13 +74,6 @@ const REF_PLACEHOLDER = '::convert::';
 const REF_PLACEHOLDER_REGEX = /"::convert::([a-zA-Z_$\\d]*)"/g;
 
 /**
- * Whether a response's media type (parameters and all) is a sequence of JSON values.
- */
-function isJSONSequence([contentType]: [string, unknown]): boolean {
-  return matchesMimeType.jsonSequence(contentType);
-}
-
-/**
  * Whether a Media Type Object describes a sequence (an `itemSchema` and no `schema`).
  */
 function isSequential(mediaType: unknown): boolean {
@@ -97,17 +90,19 @@ function isSequential(mediaType: unknown): boolean {
  */
 function describeSequentialResponse(operation: Operation, status: string, schema: SchemaObject): SchemaObject {
   const response = operation.getResponseByStatusCode(status);
-  const mediaTypes = Object.entries((response && 'content' in response && response.content) || {});
+  const content = (response && 'content' in response && response.content) || {};
+  const contentTypes = Object.keys(content);
+
   // A response that also offers a regular media type is typed from that one, so leave it be.
-  if (!mediaTypes.length || !mediaTypes.every(([, mediaType]) => isSequential(mediaType))) {
+  if (!contentTypes.length || !Object.values(content).every(isSequential)) {
     return schema;
   }
 
   const { $schema, ...item } = schema as SchemaObject & { $schema?: string };
   const root = $schema ? { $schema } : {};
-  if (mediaTypes.every(isJSONSequence)) {
+  if (contentTypes.every(matchesMimeType.jsonSequence)) {
     return { ...root, type: 'array', items: item } as SchemaObject;
-  } else if (mediaTypes.some(isJSONSequence)) {
+  } else if (contentTypes.some(matchesMimeType.jsonSequence)) {
     // The server can answer with either, so the response is whichever it picked.
     return { ...root, anyOf: [{ type: 'array', items: item }, { type: 'string' }] } as SchemaObject;
   }
