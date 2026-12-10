@@ -2,15 +2,6 @@ import type { Operation } from 'oas/operation';
 
 import { matchesMimeType } from 'oas/utils';
 
-/**
- * Media types for a sequence of JSON values: one per line (JSON Lines and NDJSON), or each prefixed
- * with a record separator (JSON Text Sequences).
- *
- * @note This regex also exists in `api/codegen/languages/typescript`.
- * @see {@link https://spec.openapis.org/oas/v3.2.0.html#sequential-media-types}
- */
-const JSON_SEQUENCE_MEDIA_TYPE = /^application\/(jsonl|x-ndjson|json-seq)$|\+(jsonl|json-seq)$/i;
-
 function stripMediaTypeParameters(contentType: string): string {
   return contentType.split(';')[0].trim().toLowerCase();
 }
@@ -78,7 +69,7 @@ export default async function parseResponse<HTTPStatus extends number = number>(
   const mediaType = contentType ? stripMediaTypeParameters(contentType) : '';
   if (
     operation &&
-    JSON_SEQUENCE_MEDIA_TYPE.test(mediaType) &&
+    matchesMimeType.jsonSequence(mediaType) &&
     isDescribedAsSequence(operation, response.status, mediaType)
   ) {
     data = parseJSONSequence(responseBody, mediaType);
