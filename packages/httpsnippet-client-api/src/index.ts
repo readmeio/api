@@ -7,6 +7,7 @@ import { CodeBuilder } from '@readme/httpsnippet/helpers/code-builder';
 import camelCase from 'camelcase';
 import { parse as parseContentType } from 'content-type';
 import Oas from 'oas';
+import { isRef } from 'oas/types';
 import { dereferenceRef, findQuerystringParameter, matchesMimeType } from 'oas/utils';
 import { isReservedOrBuiltinsLC } from 'reserved2';
 import stringifyObject from 'stringify-object';
@@ -105,21 +106,35 @@ function hasType(schema: SchemaObject | undefined, type: string): boolean {
 }
 
 /**
+ * Resolve a schema that may be a `$ref`, unless that `$ref` has already been followed. A schema can
+ * refer back to itself through `allOf`, `anyOf` or `oneOf`, and `dereferenceRef` returns a new copy
+ * each time, so the pointers we've followed are what tell us we've been here before.
+ */
+function resolveUnvisited(node: unknown, definition: OpenAPIDocument, seenRefs: Set<string>) {
+  if (isRef(node)) {
+    if (seenRefs.has(node.$ref)) return undefined;
+    seenRefs.add(node.$ref);
+  }
+
+  const schema = dereferenceRef(node, definition) as SchemaObject | undefined;
+  return schema && typeof schema === 'object' && !isRef(schema) ? schema : undefined;
+}
+
+/**
  * Whether a schema can describe an object, which `@readme/oas-to-har` JSON-encodes in a form
  * `querystring`. That's `type: object` (alone or among others), an untyped schema with `properties`,
  * or a composed schema with a branch that does.
  */
-function describesObject(node: unknown, definition: OpenAPIDocument, seen = new Set<unknown>()): boolean {
-  const schema = dereferenceRef(node, definition) as SchemaObject | undefined;
-  if (!schema || typeof schema !== 'object' || seen.has(schema)) return false;
-  seen.add(schema);
+function describesObject(node: unknown, definition: OpenAPIDocument, seenRefs = new Set<string>()): boolean {
+  const schema = resolveUnvisited(node, definition, seenRefs);
+  if (!schema) return false;
 
   if (hasType(schema, 'object') || (schema.type === undefined && schema.properties)) {
     return true;
   }
 
   return [schema.allOf, schema.anyOf, schema.oneOf].some(
-    branches => Array.isArray(branches) && branches.some(branch => describesObject(branch, definition, seen)),
+    branches => Array.isArray(branches) && branches.some(branch => describesObject(branch, definition, seenRefs)),
   );
 }
 
@@ -142,14 +157,12 @@ function decodeFormQuerystring(
     | undefined;
   const encoding = mediaType?.encoding || {};
 
-  // Properties can be declared at the top of the schema or within `allOf`, `anyOf` and `oneOf`. A
-  // branch can `$ref` back to a schema we've already visited, so each one is only collected once.
+  // Properties can be declared at the top of the schema or within `allOf`, `anyOf` and `oneOf`.
   const properties: Record<string, SchemaObject> = {};
-  const seen = new Set<unknown>();
+  const seenRefs = new Set<string>();
   const collect = (node: unknown) => {
-    const schema = dereferenceRef(node, definition) as SchemaObject | undefined;
-    if (!schema || typeof schema !== 'object' || seen.has(schema)) return;
-    seen.add(schema);
+    const schema = resolveUnvisited(node, definition, seenRefs);
+    if (!schema) return;
 
     Object.entries(schema.properties || {}).forEach(([name, property]) => {
       properties[name] ??= dereferenceRef(property, definition) as SchemaObject;

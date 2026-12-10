@@ -547,8 +547,13 @@ qs.search({q: 'a=b&c'})
               Search: {
                 type: 'object',
                 properties: { term: { type: 'string' } },
-                allOf: [{ $ref: '#/components/schemas/Search' }],
+                allOf: [
+                  { $ref: '#/components/schemas/Search' },
+                  { properties: { filter: { $ref: '#/components/schemas/Filter' } } },
+                ],
               },
+              // Deciding whether `filter` is JSON-encoded walks its branches, back to itself.
+              Filter: { anyOf: [{ $ref: '#/components/schemas/Filter' }, { type: 'string' }] },
             },
           },
           paths: {
@@ -577,8 +582,11 @@ qs.search({q: 'a=b&c'})
           headersSize: 0,
           httpVersion: 'HTTP/1.1',
           method: 'GET',
-          queryString: [{ name: 'term', value: 'a%20b' }],
-          url: 'https://httpbin.org/search?term=a%20b',
+          queryString: [
+            { name: 'term', value: 'a%20b' },
+            { name: 'filter', value: 'c%20d' },
+          ],
+          url: 'https://httpbin.org/search?term=a%20b&filter=c%20d',
         } as Request;
 
         const code = new HTTPSnippet(har).convert('node', 'api', {
@@ -586,6 +594,7 @@ qs.search({q: 'a=b&c'})
         })[0];
 
         expect(code).toContain("term: 'a b'");
+        expect(code).toContain("filter: 'c d'");
       });
 
       it('should find a custom method that the HAR has in a different case', () => {
