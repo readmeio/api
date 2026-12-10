@@ -646,6 +646,42 @@ describe('#prepareParams', () => {
         });
       });
 
+      it('should not treat a form-urlencoded body as metadata because it shares a key with a form `querystring`', async () => {
+        const spec = await querystringSpec({
+          post: {
+            parameters: [formQuerystring({ type: 'object', properties: { page: { type: 'integer' } } })],
+            requestBody: {
+              content: {
+                'application/x-www-form-urlencoded': {
+                  schema: { type: 'object', properties: { page: { type: 'integer' }, name: { type: 'string' } } },
+                },
+              },
+            },
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+
+        await expect(prepareParams(spec.operation('/search', 'post'), { page: 1, name: 'x' })).resolves.toStrictEqual({
+          formData: { page: 1, name: 'x' },
+        });
+      });
+
+      it('should send a non-form `querystring` that has no schema', async () => {
+        // `oas` still gives this a JSON Schema (`q: {}`), so it's handled like any other.
+        const spec = await querystringSpec({
+          get: {
+            parameters: [{ name: 'q', in: 'querystring', content: { 'text/plain': {} } }],
+            responses: { 200: { description: 'OK' } },
+          },
+        });
+        const operation = spec.operation('/search', 'get');
+
+        await expect(prepareParams(operation, { q: 'a=b&c' })).resolves.toStrictEqual({ query: { q: 'a=b&c' } });
+        await expect(prepareParams(operation, undefined, { q: 'a=b&c' })).resolves.toStrictEqual({
+          query: { q: 'a=b&c' },
+        });
+      });
+
       it('should not treat an undeclared key as metadata when every composed branch is closed', async () => {
         const spec = await querystringSpec({
           get: {

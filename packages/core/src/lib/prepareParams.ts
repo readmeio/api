@@ -226,7 +226,10 @@ export default async function prepareParams(
   const parametersAsJSONSchema = operation.getParametersAsJSONSchema();
   const jsonSchema = parametersAsJSONSchema?.length ? parametersAsJSONSchema : null;
   // A key that the request body declares (and the `querystring` doesn't) belongs to the body.
-  const bodyKeys = getSchemaKeys(parametersAsJSONSchema?.find(js => js.type === 'body')?.schema);
+  // `oas` calls a form-urlencoded request body `formData`.
+  const bodyKeys = getSchemaKeys(
+    parametersAsJSONSchema?.find(js => js.type === 'body' || js.type === 'formData')?.schema,
+  );
 
   /**
    * It might be common for somebody to run `sdk.findPetsByStatus({ status: 'available' }, {})`, in

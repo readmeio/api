@@ -174,8 +174,9 @@ function decodeFormQuerystring(
 
     if (Array.isArray(value)) {
       decoded[name] = value.map(parse);
-    } else if (schema.type === 'array' && !matchesMimeType.json(encoding[name]?.contentType || '')) {
-      // Arrays repeat their key, so one with a single item looks like any other value.
+    } else if (schema.type === 'array') {
+      // Arrays repeat their key, even with a JSON `contentType` (each item is encoded on its own),
+      // so one with a single item looks like any other value.
       decoded[name] = [parse(value)];
     } else {
       decoded[name] = parse(value);
@@ -333,7 +334,15 @@ const client: Client<APIOptions> = {
     }
 
     const operationSlugs = foundOperation.url.slugs;
-    const operation = oas.operation(foundOperation.url.nonNormalizedPath, method);
+    // `@readme/oas-to-har` uppercases every method, but custom OpenAPI 3.2 methods are
+    // case-sensitive, so we look for the method as the definition writes it: an exact match first,
+    // then one that differs only in case.
+    const pathOperations = oas.getPaths()[foundOperation.url.nonNormalizedPath] || {};
+    const definedMethod =
+      Object.keys(pathOperations).find(m => m === method) ??
+      Object.keys(pathOperations).find(m => m.toLowerCase() === method.toLowerCase()) ??
+      method;
+    const operation = oas.operation(foundOperation.url.nonNormalizedPath, definedMethod as OperationMethod);
     const operationPathParameters = operation.getParameters().filter(param => param.in === 'path');
     const path = operation.path;
     const authData: string[] = [];

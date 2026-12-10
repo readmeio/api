@@ -1,7 +1,7 @@
 import type { SnippetMock } from './utils.js';
 import type { Request } from '@readme/httpsnippet';
 import type { ClientPlugin } from '@readme/httpsnippet/targets';
-import type { OpenAPIDocument } from 'oas/types';
+import type { HttpMethods, OpenAPIDocument } from 'oas/types';
 
 import { readdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -535,6 +535,69 @@ qs.search({q: 'a=b&c'})
         expect(code).toContain('filter: {a: 1}');
         expect(code).toContain("extra: 'x y'");
         expect(code).not.toContain('%');
+      });
+
+      it('should find a custom method that the HAR has in a different case', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'custom', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/files': {
+              additionalOperations: { Purge: { responses: { 200: { description: 'OK' } } } },
+            },
+            '/other': {
+              get: { operationId: 'purgeFiles', responses: { 200: { description: 'OK' } } },
+            },
+          },
+        } as unknown as OpenAPIDocument;
+
+        const oas = Oas.init(structuredClone(definition));
+        const har = oasToHar(oas, oas.operation('/files', 'Purge' as HttpMethods)).log.entries[0].request;
+        expect(har.method).toBe('PURGE');
+
+        const code = new HTTPSnippet(har as Request).convert('node', 'api', {
+          api: { definition, identifier: 'custom', registryURI: '@custom/v1.0#17273l2glm9fq4l5' },
+        })[0];
+
+        expect(code).toContain('custom.purgeFiles2()');
+      });
+
+      it('should keep a single-item array with a JSON `contentType` as an array', () => {
+        const definition = {
+          openapi: '3.2.0',
+          info: { title: 'querystring', version: '1.0.0' },
+          servers: [{ url: 'https://httpbin.org' }],
+          paths: {
+            '/search': {
+              get: {
+                operationId: 'search',
+                parameters: [
+                  {
+                    name: 'search',
+                    in: 'querystring',
+                    content: {
+                      'application/x-www-form-urlencoded': {
+                        schema: { type: 'object', properties: { tags: { type: 'array', items: { type: 'string' } } } },
+                        encoding: { tags: { contentType: 'application/json' } },
+                      },
+                    },
+                  },
+                ],
+                responses: { 200: { description: 'OK' } },
+              },
+            },
+          },
+        } as unknown as OpenAPIDocument;
+
+        const oas = Oas.init(structuredClone(definition));
+        const har = oasToHar(oas, oas.operation('/search', 'get'), { query: { tags: ['a'] } }).log.entries[0].request;
+
+        const code = new HTTPSnippet(har as Request).convert('node', 'api', {
+          api: { definition, identifier: 'qs', registryURI: '@qs/v1.0#17273l2glm9fq4l5' },
+        })[0];
+
+        expect(code).toContain("qs.search({tags: ['a']})");
       });
 
       it('should tell apart custom methods that differ only in case', () => {
