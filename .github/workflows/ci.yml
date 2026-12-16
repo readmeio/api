@@ -61,4 +61,19 @@ jobs:
         run: npm run build
 
       - name: Run tests
-        run: npm test --ignore-scripts
+        run: npm test --ignore-scripts -- --reporter=default --reporter=junit --outputFile.junit=qf-reports/vitest.xml
+
+      - name: Check for a Qualflare token
+        id: qualflare
+        if: ${{ !cancelled() && matrix.node-version == 'lts/*' }}
+        shell: bash
+        run: echo "enabled=${{ secrets.QF_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload results to Qualflare
+        if: ${{ !cancelled() && steps.qualflare.outputs.enabled == 'true' && matrix.node-version == 'lts/*' }}
+        continue-on-error: true
+        uses: Qualflare/qualflare-action@v1
+        with:
+          token: ${{ secrets.QF_TOKEN }}
+          project: "readmeio-api"
+          results: "qf-reports/*.xml"
