@@ -1,5 +1,11 @@
 # httpsnippet-client-api
 
+## 8.1.1
+
+### Patch Changes
+
+- 27c1f93: Bump `@readme/httpsnippet` to `^11.6.1`.
+
 ## 8.1.0
 
 ### Minor Changes
